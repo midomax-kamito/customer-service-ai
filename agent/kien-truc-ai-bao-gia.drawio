@@ -1,0 +1,78 @@
+<mxfile host="65bd71144e">
+    <diagram name="Luong AI bao gia" id="luong-ai-bao-gia">
+        <mxGraphModel dx="893" dy="762" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" value="Luồng AI báo giá" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="24" width="400" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="q" value="Khách hỏi bằng câu tự nhiên&#xa;&quot;Bóng chuyền có gì đang giảm giá sâu không?&quot;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f0fe;strokeColor=#4285f4;fontSize=12;" parent="1" vertex="1">
+                    <mxGeometry x="200" y="80" width="380" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="vo" value="&lt;b&gt;Lớp vỏ&lt;/b&gt; — chọn một&lt;br&gt;&lt;br&gt;web.py + Claude Code CLI &lt;i&gt;(đang dùng, 0đ, 15–30s)&lt;/i&gt;&lt;br&gt;subagent trong Claude Code&lt;br&gt;service gọi Claude API &lt;i&gt;(chưa làm, 5–8s)&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3f3f5;strokeColor=#9aa0a6;fontSize=11;align=left;spacingLeft=14;" parent="1" vertex="1">
+                    <mxGeometry x="200" y="180" width="380" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="claude" value="&lt;b&gt;Claude&lt;/b&gt; + hướng dẫn &lt;b&gt;.claude/agents/bao-gia.md&lt;/b&gt;&lt;br&gt;&lt;br&gt;Hiểu câu hỏi → chọn tool → soạn câu trả lời" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eef6ff;strokeColor=#4285f4;strokeWidth=2;fontSize=12;" parent="1" vertex="1">
+                    <mxGeometry x="200" y="310" width="380" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="tools" value="&lt;b&gt;agent/tools.py&lt;/b&gt;&lt;br&gt;&lt;br&gt;search() — duyệt, lọc theo bộ môn / nhóm / đang giảm&lt;br&gt;get_price() — chi tiết một sản phẩm&lt;br&gt;list_products() — 208 sản phẩm" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4285f4;fontSize=11;align=left;spacingLeft=14;" parent="1" vertex="1">
+                    <mxGeometry x="200" y="440" width="380" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="view" value="&lt;b&gt;vw_haravan_sku_current_price&lt;/b&gt;&lt;br&gt;&lt;br&gt;2.691 sku hàng bán trên web · giá trước / sau giảm&lt;br&gt;khuyến mãi hết hạn thì tự rơi về giá gốc" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6f4ea;strokeColor=#34a853;strokeWidth=2;fontSize=11;align=left;spacingLeft=14;" parent="1" vertex="1">
+                    <mxGeometry x="200" y="580" width="380" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="ans" value="&lt;b&gt;Câu trả lời&lt;/b&gt;&lt;br&gt;&lt;br&gt;Áo Polo Pickleball Kamito Heart — Navy size S (KMAP250123.S)&lt;br&gt;Giá gốc 350.000đ, đang giảm còn &lt;b&gt;199.000đ&lt;/b&gt; (43%), đến hết 31/08&lt;br&gt;https://kamito.vn/products/ao-polo-pickleball-kamito-heart" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f0fe;strokeColor=#4285f4;fontSize=11;align=left;spacingLeft=14;" parent="1" vertex="1">
+                    <mxGeometry x="160" y="720" width="460" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#34a853;endArrow=block;rounded=0;" parent="1" source="q" target="vo" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#34a853;endArrow=block;rounded=0;" parent="1" source="vo" target="claude" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" value="gọi tool" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#34a853;endArrow=block;fontSize=10;rounded=0;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" parent="1" source="claude" target="tools" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" value="số thật" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#34a853;endArrow=block;fontSize=10;rounded=0;exitX=0.75;exitY=0;exitDx=0;exitDy=0;entryX=0.75;entryY=1;entryDx=0;entryDy=0;" parent="1" source="tools" target="claude" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#34a853;endArrow=block;rounded=0;" parent="1" source="tools" target="view" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="300" y="560"/>
+                            <mxPoint x="300" y="560"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#34a853;endArrow=block;rounded=0;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="claude" target="ans" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="120" y="350"/>
+                            <mxPoint x="120" y="765"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="rule" value="&lt;b&gt;Nguyên tắc&lt;/b&gt;&lt;br&gt;&lt;br&gt;Mọi con số giá đều đi lên từ view qua tool.&lt;br&gt;Claude &lt;b&gt;không tự nghĩ ra giá&lt;/b&gt; — chưa gọi tool thì chưa có giá để nói.&lt;br&gt;&lt;br&gt;Luôn nêu mã sku và link sản phẩm.&lt;br&gt;Không chắc thì hỏi lại, không đoán.&lt;br&gt;Không tìm thấy thì nói đúng một câu chuẩn." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff9e6;strokeColor=#f4a300;fontSize=11;align=left;spacingLeft=14;" parent="1" vertex="1">
+                    <mxGeometry x="620" y="310" width="190" height="220" as="geometry"/>
+                </mxCell>
+                <mxCell id="sync" value="&lt;b&gt;Dữ liệu vào&lt;/b&gt;&lt;br&gt;&lt;br&gt;sync-haravan-sku.py chạy hằng ngày,&lt;br&gt;lấy giá và khuyến mãi từ Haravan API,&lt;br&gt;phân loại bộ môn / nhóm hàng từ 1C" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce8e6;strokeColor=#ea4335;fontSize=11;align=left;spacingLeft=14;dashed=1;" parent="1" vertex="1">
+                    <mxGeometry x="620" y="580" width="190" height="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#ea4335;endArrow=block;dashed=1;rounded=0;" parent="1" source="sync" target="view" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="2" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#34a853;endArrow=block;fontSize=10;rounded=0;exitX=0.75;exitY=0;exitDx=0;exitDy=0;entryX=0.75;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="view" target="tools">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="550" y="554" as="sourcePoint"/>
+                        <mxPoint x="450" y="560" as="targetPoint"/>
+                        <Array as="points">
+                            <mxPoint x="485" y="550"/>
+                            <mxPoint x="485" y="550"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>
