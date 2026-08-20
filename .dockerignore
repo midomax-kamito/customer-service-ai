@@ -1,0 +1,16 @@
+.git
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.env
+.env.*
+!.env.example
+plans/
+docs/
+tests/
+*.md
+# README is referenced by pyproject metadata, so the build needs it.
+!README.md

@@ -1,0 +1,78 @@
+[project]
+name = "customer-service-ai"
+version = "0.1.0"
+description = "Multi-channel Vietnamese AI sales agent platform"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30",
+    "alembic>=1.14",
+    "pgvector>=0.3.6",
+    "pydantic>=2.10",
+    "email-validator>=2.2",
+    "pydantic-settings>=2.7",
+    "redis>=5.2",
+    "taskiq>=0.11",
+    "taskiq-redis>=1.0",
+    "taskiq-fastapi>=0.3",
+    "argon2-cffi>=23.1",
+    "cryptography>=44.0",
+    "httpx>=0.28",
+    "sse-starlette>=2.1",
+    "python-multipart>=0.0.20",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.8",
+    "respx>=0.22",
+    "fakeredis>=2.26",
+    # `taskiq worker --reload` in the dev compose stack needs the watch extra.
+    "taskiq[reload]>=0.11",
+]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+# Agent tooling directories ship their own Python and are not our code.
+exclude = [
+    "migrations/versions",
+    ".claude",
+    ".agent",
+    ".agents",
+    ".cursor",
+    ".opencode",
+    "plans",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
+ignore = ["B008"]  # FastAPI Depends() in defaults is idiomatic
+
+[tool.ruff.lint.isort]
+known-first-party = ["src", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]
+"src/config/defaults.py" = ["E501"]  # Vietnamese prompt text is long by nature
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+# One event loop for the whole session: the SQLAlchemy engine is process-wide,
+# and asyncpg connections cannot cross event loops.
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+addopts = "-q"

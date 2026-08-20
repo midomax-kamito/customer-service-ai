@@ -1,0 +1,19 @@
+# Production reverse proxy. Caddy obtains and renews TLS certificates
+# automatically; set SITE_ADDRESS to the public hostname.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Widget assets and API share one origin so the widget needs no CORS.
+	reverse_proxy api:8000
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

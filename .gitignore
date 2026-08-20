@@ -1,0 +1,35 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Agent tooling. Each developer installs their own skills/rules locally; the
+# repo tracks only project code. Decided 2026-08-20.
+.claude/
+.agents/
+.agent/
+.opencode/
+.cursor/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Runtime data
+docker/data/
+caddy_data/
+caddy_config/
+*.log

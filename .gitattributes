@@ -1,0 +1,10 @@
+# The code runs on Linux (Docker, VPS). Normalise to LF in the repository so a
+# Windows checkout cannot ship CRLF into a container, where it breaks shell
+# scripts and entrypoints.
+* text=auto eol=lf
+
+# Binary-ish assets git should not touch.
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

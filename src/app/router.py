@@ -1,0 +1,35 @@
+"""Route table: probes plus every module router mounted in one place."""
+
+from fastapi import APIRouter, Response, status
+
+from src.auth.router import router as auth_router
+from src.channels.router import router as channels_router
+from src.config.router import router as config_router
+from src.core.db import check_db
+from src.core.redis_client import check_redis
+from src.webhooks.meta_stub_router import router as meta_webhook_router
+
+api_router = APIRouter()
+
+api_router.include_router(auth_router)
+api_router.include_router(config_router)
+api_router.include_router(channels_router)
+api_router.include_router(meta_webhook_router)
+
+
+@api_router.get("/health", tags=["ops"])
+async def health() -> dict[str, str]:
+    """Liveness: the process is up. Deliberately touches no dependency."""
+    return {"status": "ok"}
+
+
+@api_router.get("/ready", tags=["ops"])
+async def ready(response: Response) -> dict[str, object]:
+    """Readiness: can this instance actually serve traffic?"""
+    db_ok = await check_db()
+    redis_ok = await check_redis()
+
+    if not (db_ok and redis_ok):
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+
+    return {"status": "ok" if db_ok and redis_ok else "degraded", "db": db_ok, "redis": redis_ok}
