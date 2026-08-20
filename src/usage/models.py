@@ -35,6 +35,11 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+# Importing the mapper modules this table points at is not decoration: SQLAlchemy
+# resolves `ForeignKey("conversation.id")` by NAME against `Base.metadata`, so a
+# caller that imports only this module gets a "could not find table" error at the
+# first flush. Declaring the dependency here makes the module self-sufficient.
+from src.channels import conversation_models  # noqa: F401
 from src.core.base_model import Base, TimestampMixin, WorkspaceMixin
 from src.core.time_utils import utc_now
 

@@ -26,6 +26,11 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+# `conversation.channel_id` and `message` -> `conversation` resolve their foreign
+# keys by NAME against `Base.metadata`. Importing the owning module here is what
+# puts `channel` there, so any caller can import this module on its own without
+# hitting "could not find table" at the first flush.
+from src.channels import models as channel_models  # noqa: F401
 from src.core.base_model import Base, TimestampMixin, WorkspaceMixin
 from src.core.time_utils import utc_now
 
