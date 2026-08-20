@@ -20,6 +20,8 @@ from src.app.settings import get_settings
 
 # --- model imports: presence here == presence in autogenerate -----------------
 from src.auth import models as auth_models  # noqa: F401
+from src.catalog import embedding_models as catalog_embedding_models  # noqa: F401
+from src.catalog import models as catalog_models  # noqa: F401
 from src.channels import conversation_models  # noqa: F401
 from src.channels import models as channel_models  # noqa: F401
 from src.config import models as config_models  # noqa: F401
@@ -41,6 +43,17 @@ target_metadata = Base.metadata
 postgresql.base.ischema_names.setdefault("vector", postgresql.BYTEA)
 
 
+# The HNSW indexes on the vector columns are declared in SQL inside migration
+# 0002, not in the model metadata, because Alembic cannot express a pgvector
+# operator class. Without this filter every future autogenerate would "helpfully"
+# emit a DROP for them.
+HAND_WRITTEN_INDEXES = {"ix_product_embedding_embedding_hnsw", "ix_kb_chunk_embedding_hnsw"}
+
+
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    return not (type_ == "index" and name in HAND_WRITTEN_INDEXES)
+
+
 def run_migrations_offline() -> None:
     context.configure(
         url=config.get_main_option("sqlalchemy.url"),
@@ -48,6 +61,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -59,6 +73,7 @@ def do_run_migrations(connection) -> None:
         target_metadata=target_metadata,
         compare_type=True,
         compare_server_default=True,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()

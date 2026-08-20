@@ -10,10 +10,13 @@ and the five closing steps are lifted into `persona.hard_rules` and
 `persona.closing_script` so an editor can tune them as lists in the admin UI. The
 agent composes them back into one system prompt at call time (Phase 03).
 
-PRICING AND MODEL IDS ARE PLACEHOLDERS. `pricing.models` is seeded with zeros on
+CHAT PRICING IS STILL A PLACEHOLDER. `pricing.models` is seeded with zeros on
 purpose: a fabricated-but-plausible rate would silently produce believable wrong
 invoices, whereas 0đ is obviously unverified. Phase 03 must read the provider's
 official pricing page and publish real numbers before launch.
+
+`pricing.embedding_per_1m_usd` is NOT a placeholder any more — Phase 02 read the
+official pricing page on 2026-08-20 and published the real rate.
 """
 
 from src.config.schemas import AgentConfig
@@ -21,10 +24,16 @@ from src.config.schemas import AgentConfig
 # Ported from the legacy project's env default (`GEMINI_MODEL`) — still a
 # placeholder pending the Phase 03 verification step.
 DEFAULT_CHAT_MODEL = "gemini-3.6-flash"
+
+# Phase 02 verified these against ai.google.dev on 2026-08-20 (see
+# plans/reports/verify-260820-1442-haravan-embedding-baseline.md):
+# gemini-embedding-2 is Matryoshka, officially recommending 768 / 1536 / 3072
+# and self-normalising below 3072, and costs $0.20 per 1M input tokens.
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2"
-# The legacy schema stores vector(1536) for this model; changing it invalidates
-# every stored embedding, so it is pinned rather than guessed.
+# Pinned, not guessed: `product_embedding.embedding` is vector(1536) in
+# migration 0002, and startup refuses to boot when config and column disagree.
 DEFAULT_EMBEDDING_DIM = 1536
+EMBEDDING_PRICE_PER_1M_USD = 0.20
 
 SYSTEM_PROMPT = """Bạn là nhân viên tư vấn của một shop đồ thể thao ở Việt Nam.
 
@@ -153,7 +162,8 @@ def build_default_config() -> AgentConfig:
                         "cached_input_per_1m_usd": 0.0,
                     }
                 },
-                "embedding_per_1m_usd": 0.0,
+                # Verified (not a placeholder): gemini-embedding-2 paid tier.
+                "embedding_per_1m_usd": EMBEDDING_PRICE_PER_1M_USD,
                 "usd_to_vnd": 25000.0,
             },
             "embedding": {
@@ -162,6 +172,7 @@ def build_default_config() -> AgentConfig:
                 "dim": DEFAULT_EMBEDDING_DIM,
                 "batch_size": 64,
             },
+            "sync": {"page_size": 50},
             "token_saving": {
                 "handoff_keywords": HANDOFF_KEYWORDS,
                 "smalltalk_templates": SMALLTALK_TEMPLATES,

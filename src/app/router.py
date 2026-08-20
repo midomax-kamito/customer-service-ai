@@ -3,10 +3,12 @@
 from fastapi import APIRouter, Response, status
 
 from src.auth.router import router as auth_router
+from src.catalog.router import router as catalog_router
 from src.channels.router import router as channels_router
 from src.config.router import router as config_router
 from src.core.db import check_db
 from src.core.redis_client import check_redis
+from src.webhooks.haravan_router import router as haravan_webhook_router
 from src.webhooks.meta_stub_router import router as meta_webhook_router
 
 api_router = APIRouter()
@@ -14,7 +16,9 @@ api_router = APIRouter()
 api_router.include_router(auth_router)
 api_router.include_router(config_router)
 api_router.include_router(channels_router)
+api_router.include_router(catalog_router)
 api_router.include_router(meta_webhook_router)
+api_router.include_router(haravan_webhook_router)
 
 
 @api_router.get("/health", tags=["ops"])

@@ -65,17 +65,61 @@ class EmbeddingConfig(SectionModel):
     model: str = ""
     dim: int = Field(768, ge=64, le=4096)
     batch_size: int = Field(64, ge=1, le=512)
+    # Cap on the text handed to the provider. gemini-embedding-2 accepts 8192
+    # tokens; this char budget keeps a pathological description from eating the
+    # batch, and is what `build_embedding_text` truncates to.
+    max_text_chars: int = Field(4000, ge=200, le=40000)
+    # Gemini task types. Indexing and querying use different ones on purpose:
+    # asymmetric retrieval scores measurably better than embedding both sides
+    # with the same task type.
+    task_type_document: str = "RETRIEVAL_DOCUMENT"
+    task_type_query: str = "RETRIEVAL_QUERY"
+    request_timeout_seconds: int = Field(60, ge=5, le=300)
+    max_retries: int = Field(3, ge=0, le=10)
+    # Ceiling on batches per worker run so a full re-embed cannot occupy the
+    # single worker for an hour; the remainder re-enqueues itself.
+    max_batches_per_run: int = Field(20, ge=1, le=1000)
+    # H14, measured 2026-08-20 on the real catalogue: retrieval text is dominated
+    # by whatever occupies the most characters, and for this shop that was 470
+    # characters of SKU codes plus 3.000 characters of near-identical marketing
+    # prose. The distinguishing word ("Vợt" vs "Giày" vs "Váy") appeared once.
+    # These three knobs exist to keep the signal from being buried.
+    #
+    # SKU codes carry no meaning a retrieval model can use, and exact SKU lookup
+    # is already handled ahead of the vector path by `rag.exact_match_shortcut`.
+    include_sku_in_text: bool = False
+    # Only the opening of a description says what the product IS; the rest is
+    # boilerplate that makes every product look like every other one.
+    description_chars: int = Field(600, ge=0, le=20000)
+    # Sizes and colours repeat across the catalogue and add little.
+    max_options_in_text: int = Field(8, ge=0, le=100)
 
 
 class RagConfig(SectionModel):
     top_k: int = Field(5, ge=1, le=20)
     max_context_chars: int = Field(6000, ge=500, le=100000)
-    min_similarity: float = Field(0.35, ge=0.0, le=1.0)
+    # H14 — CALIBRATED, not guessed. Measured 2026-08-20 with gemini-embedding-2
+    # over a 34-query Vietnamese golden set on the real catalogue: correct hits
+    # scored as low as 0.350, wrong ones as low as 0.411. The two distributions
+    # OVERLAP, so this threshold cannot separate good from bad and must not be
+    # raised in the hope that it will — its only job is to drop noise when
+    # nothing matches. 0.32 sits just under the weakest correct hit.
+    # Evidence: plans/reports/phase-02-260820-1442-catalog-sync-rag-completion.md
+    min_similarity: float = Field(0.32, ge=0.0, le=1.0)
     include_kb: bool = True
     kb_top_k: int = Field(3, ge=0, le=20)
     # H14: exact SKU / title hits bypass vector search, which Vietnamese
     # diacritic-stripped queries otherwise rank poorly.
     exact_match_shortcut: bool = True
+    kb_chunk_chars: int = Field(1200, ge=200, le=8000)
+    kb_chunk_overlap_chars: int = Field(150, ge=0, le=2000)
+    kb_max_context_chars: int = Field(3000, ge=200, le=100000)
+
+    @model_validator(mode="after")
+    def _overlap_below_chunk(self) -> "RagConfig":
+        if self.kb_chunk_overlap_chars >= self.kb_chunk_chars:
+            raise ValueError("rag.kb_chunk_overlap_chars phải nhỏ hơn rag.kb_chunk_chars")
+        return self
 
 
 class TokenSavingConfig(SectionModel):
@@ -142,12 +186,27 @@ class HandoffConfig(SectionModel):
 
 class SyncConfig(SectionModel):
     haravan_cron: str = "*/15 * * * *"
-    page_size: int = Field(250, ge=1, le=250)
+    # Verified 2026-08-20 against the live store: the API silently clamps `limit`
+    # to 50 even though the docs advertise 250. The bound stays at 250 so a
+    # config payload published before that discovery still validates; the client
+    # clamps to `HARAVAN_MAX_PAGE_SIZE`.
+    page_size: int = Field(50, ge=1, le=250)
     full_sync_hour: int = Field(3, ge=0, le=23)
     webhook_enabled: bool = False
     # M19: abort a full sync that would deactivate more than this share of the
     # catalogue — a truncated API page must not wipe the shop.
     mass_deactivation_abort_pct: float = Field(20.0, ge=0.0, le=100.0)
+    # Leaky bucket mirroring Haravan's own (80 burst / 4 rps). Deliberately set
+    # below 4 so Phase 03's order pushes still have headroom in the same bucket.
+    rate_limit_rps: float = Field(3.0, gt=0.0, le=10.0)
+    rate_limit_burst: int = Field(80, ge=1, le=500)
+    request_timeout_seconds: int = Field(30, ge=5, le=300)
+    max_retries: int = Field(5, ge=0, le=10)
+    # Overlap window subtracted from the last successful run before asking for
+    # `updated_at_min`: clock skew between us and Haravan must not drop edits.
+    incremental_overlap_minutes: int = Field(10, ge=0, le=1440)
+    # Guard against a runaway pager (a page cursor that never advances).
+    max_pages_per_run: int = Field(500, ge=1, le=10000)
 
 
 class RuntimeConfig(SectionModel):

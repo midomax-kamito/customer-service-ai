@@ -32,6 +32,18 @@ class Settings(BaseSettings):
     meta_app_secret: str = ""
     meta_verify_token: str = ""
 
+    # Haravan. The base URL is infrastructure (it differs per environment), the
+    # token is a secret; neither is a business value, so both stay here rather
+    # than in the config engine.
+    haravan_api_base: str = "https://apis.haravan.com/com"
+    haravan_access_token: str = ""
+    # Shared secret used to verify the HMAC on inbound Haravan webhooks.
+    haravan_webhook_secret: str = ""
+
+    # Embedding provider key. The model id, dimension and price live in the
+    # config engine; only the credential belongs in the environment.
+    embedding_api_key: str = ""
+
     db_echo: bool = Field(default=False, description="Echo SQL — debugging only")
 
     @property

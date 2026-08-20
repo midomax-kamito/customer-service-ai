@@ -1,0 +1,52 @@
+{
+  "_comment": [
+    "H14 golden set for Vietnamese catalogue retrieval. Built 2026-08-20 against the",
+    "real dev store (Kamito: pickleball, football, badminton, volleyball).",
+    "Expectations are TITLE SUBSTRINGS, not product ids, so the set survives a re-sync",
+    "that renumbers rows. A query passes when at least one expected substring appears",
+    "in the title of a top-k hit.",
+    "Categories: accented (how customers type with a Vietnamese keyboard), unaccented",
+    "(how they type on a phone in a hurry), sku (verbatim code), colloquial (shop slang",
+    "and abbreviations). Hit-rate is reported per category because they fail differently:",
+    "unaccented text and SKUs are where vector search is weakest."
+  ],
+  "queries": [
+    { "q": "giày pickleball", "kind": "accented", "expect_title_contains": ["Giày Pickleball"] },
+    { "q": "giày đá bóng sân cỏ nhân tạo", "kind": "accented", "expect_title_contains": ["Giày Bóng Đá"] },
+    { "q": "vợt pickleball loại dày 16mm", "kind": "accented", "expect_title_contains": ["Vợt Pickleball Kamito Dominus (16mm)"] },
+    { "q": "áo polo pickleball nam", "kind": "accented", "expect_title_contains": ["Áo Polo Pickleball Kamito Alpha X Nam", "Áo Polo Pickleball"] },
+    { "q": "váy pickleball nữ", "kind": "accented", "expect_title_contains": ["Váy liền Pickleball", "Chân váy Pickleball"] },
+    { "q": "quần legging tập nữ", "kind": "accented", "expect_title_contains": ["Quần Legging Pickleball"] },
+    { "q": "túi đựng vợt pickleball", "kind": "accented", "expect_title_contains": ["Túi Pickleball"] },
+    { "q": "balo thể thao", "kind": "accented", "expect_title_contains": ["Balo thể thao Kamito Amora 4", "Backpack"] },
+    { "q": "bộ quần áo bóng đá", "kind": "accented", "expect_title_contains": ["Bộ Bóng Đá"] },
+    { "q": "áo bóng đá không logo", "kind": "accented", "expect_title_contains": ["Áo Bóng Đá Kamito Jersey"] },
+    { "q": "bộ bóng chuyền nam", "kind": "accented", "expect_title_contains": ["Bộ Bóng Chuyền Kamito Softon Libero V2 Nam"] },
+    { "q": "giày bóng chuyền", "kind": "accented", "expect_title_contains": ["Giày bóng chuyền"] },
+    { "q": "cuốn cán vợt cầu lông", "kind": "accented", "expect_title_contains": ["cán vợt cầu lông"] },
+    { "q": "bóng thi đấu pickleball", "kind": "accented", "expect_title_contains": ["Bóng thi đấu Pickleball"] },
+    { "q": "thảm tập yoga", "kind": "accented", "expect_title_contains": ["Thảm tập yoga"] },
+    { "q": "mũ lưỡi trai", "kind": "accented", "expect_title_contains": ["Mũ lưỡi trai", "Mũ nửa đầu"] },
+    { "q": "quả bóng chuyền hơi", "kind": "accented", "expect_title_contains": ["Quả Bóng Chuyền Hơi"] },
+    { "q": "áo bra tập thể thao nữ", "kind": "accented", "expect_title_contains": ["Áo Bra Pickleball"] },
+
+    { "q": "giay pickleball", "kind": "unaccented", "expect_title_contains": ["Giày Pickleball"] },
+    { "q": "giay da bong", "kind": "unaccented", "expect_title_contains": ["Giày Bóng Đá"] },
+    { "q": "vot pickleball", "kind": "unaccented", "expect_title_contains": ["Vợt Pickleball"] },
+    { "q": "ao polo pickleball", "kind": "unaccented", "expect_title_contains": ["Áo Polo Pickleball"] },
+    { "q": "vay pickleball nu", "kind": "unaccented", "expect_title_contains": ["Váy liền Pickleball", "Chân váy Pickleball"] },
+    { "q": "bo bong da kamito", "kind": "unaccented", "expect_title_contains": ["Bộ Bóng Đá"] },
+    { "q": "tui dung vot", "kind": "unaccented", "expect_title_contains": ["Túi Pickleball"] },
+    { "q": "tham yoga", "kind": "unaccented", "expect_title_contains": ["Thảm tập yoga"] },
+    { "q": "quan legging", "kind": "unaccented", "expect_title_contains": ["Quần Legging"] },
+    { "q": "giay bong chuyen", "kind": "unaccented", "expect_title_contains": ["Giày bóng chuyền"] },
+
+    { "q": "KMVH260121.M", "kind": "sku", "expect_title_contains": ["Váy liền Pickleball Kamito Active V1.1", "Kamito"] },
+    { "q": "KMVH260140.S", "kind": "sku", "expect_title_contains": ["Kamito"] },
+
+    { "q": "pickleball", "kind": "colloquial", "expect_title_contains": ["Pickleball"] },
+    { "q": "đồ chơi pickle cho vợ", "kind": "colloquial", "expect_title_contains": ["Pickleball"] },
+    { "q": "kamito artista", "kind": "colloquial", "expect_title_contains": ["Artista"] },
+    { "q": "set her power", "kind": "colloquial", "expect_title_contains": ["Her Power", "Her power", "The Power of Her"] }
+  ]
+}
