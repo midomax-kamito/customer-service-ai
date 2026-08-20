@@ -11,7 +11,9 @@
 ## Overview
 
 - **Priority:** P1
-- **Status:** pending
+- **Status:** done (2026-08-20) — cổng H14 đã đo và đạt; còn lại Meta dev-mode (việc vận hành)
+- **Báo cáo:** `plans/reports/phase-02-260820-1442-catalog-sync-rag-completion.md`
+- **Verify đầu vào:** `plans/reports/verify-260820-1442-haravan-embedding-baseline.md`
 - **Effort:** 28h (~3.5 ngày công)
 - **Mô tả:** Kéo sản phẩm/tồn kho từ Haravan theo lịch (worker cron + nút "sync ngay"), chuẩn hoá và upsert idempotent, sinh embedding có kiểm soát chi phí, và cung cấp API tìm kiếm tương đồng cho agent ở P3. Đồng thời tạo bảng kho kiến thức (KB) để P4/P6 dùng.
 
@@ -153,25 +155,25 @@ search_products(query)
 
 ## Todo List
 
-- [ ] 1. Verify model/dim/giá embedding + scope Haravan + tên topic webhook → ghi report
-- [ ] 2. Model catalog + embedding + KB
-- [ ] 3. Migration 0002 (+ HNSW index, downgrade thật)
-- [ ] 4. Fail-fast kiểm tra `config.embedding.dim` khớp cột DB lúc startup
-- [ ] 5. Leaky-bucket limiter Haravan
-- [ ] 6. Haravan client (phân trang, 429/Retry-After, backoff)
-- [ ] 7. Mapper (strip HTML, chuẩn hoá giá/option)
-- [ ] 8. Sync service full/incremental + soft delete + `sync_log`
-- [ ] 9. Build embedding text + hash
-- [ ] 10. Embedding provider (thật + fake) + ghi `llm_usage`
-- [ ] 11. Task embed theo batch, bỏ qua text không đổi
-- [ ] 12. (Có điều kiện) Webhook Haravan sau khi verify topic
-- [ ] 13. Similarity search + format context
-- [ ] 14. KB service (chunk + embed + search)
-- [ ] 15. Admin API catalog (pagination/sort/filter phía server) + sync ngay + re-embed
-- [ ] 16. Đăng ký cron sync theo config
-- [ ] 17. Tests (mapper, sync, embedding, search) — không gọi mạng thật
-- [ ] 18. Verify Meta dev-mode + chuẩn bị hồ sơ (nộp App Review ở P7, không ở P2)
-- [ ] 19. Đo hiệu năng + chi phí, ghi report
+- [x] 1. Verify model/dim/giá embedding + scope Haravan + tên topic webhook → ghi report — model `gemini-embedding-2` / dim 1536 / 0,20 USD-1M đã verify; scope read_products + read_orders OK; **tên topic webhook 404, không verify được**
+- [x] 2. Model catalog + embedding + KB
+- [x] 3. Migration 0002 (+ HNSW index, downgrade thật) — up/down chạy được, autogenerate không còn drift
+- [x] 4. Fail-fast kiểm tra `config.embedding.dim` khớp cột DB lúc startup
+- [x] 5. Leaky-bucket limiter Haravan — một bucket dùng chung toàn tiến trình
+- [x] 6. Haravan client (phân trang, 429/Retry-After, backoff) — clamp `limit` về 50 theo số đo thật
+- [x] 7. Mapper (strip HTML, chuẩn hoá giá/option)
+- [x] 8. Sync service full/incremental + soft delete + `sync_log`
+- [x] 9. Build embedding text + hash — hash gồm cả model+dim nên đổi model tự invalidate
+- [x] 10. Embedding provider (thật + fake) + ghi `llm_usage` — provider Gemini thật đã chạy trên catalog thật; tự lùi về endpoint đơn lẻ khi batch dính quota free tier
+- [x] 11. Task embed theo batch, bỏ qua text không đổi
+- [x] 12. Webhook Haravan — **đã làm nhưng thiết kế không phụ thuộc tên topic** (topic không verify được); mặc định tắt
+- [x] 13. Similarity search + format context (có rào H6)
+- [x] 14. KB service (chunk + embed + search) — API upload thuộc P4
+- [x] 15. Admin API catalog (pagination/sort/filter phía server) + sync ngay + re-embed
+- [x] 16. Đăng ký cron sync theo config — task tự kiểm `cron_matches_now()` để đổi lịch không cần restart
+- [x] 17. Tests (mapper, sync, embedding, search) — 173 test xanh, 0 request mạng
+- [ ] 18. Verify Meta dev-mode + chuẩn bị hồ sơ — **CHƯA LÀM**: thiếu `META_APP_SECRET`/`META_VERIFY_TOKEN` và HTTPS công khai. Việc vận hành, không chặn P3
+- [x] 19. Đo hiệu năng + chi phí — sync thật 74 sp/937 biến thể trong 2,6s / 2 request; embed 15.803 token ≈ 80đ; tìm kiếm p95 = 2,3ms (mốc 300ms). Quy mô 10k sản phẩm chưa đo được (shop dev chỉ có 74)
 
 ## Success Criteria
 
@@ -238,6 +240,13 @@ Từ phân xử `reports/redteam-adjudication-consolidated.md`.
 - `mark_missing_inactive` chỉ chạy khi có **advisory lock "một sync một thời điểm"** (chặn cron + nút "sync ngay" + webhook chạy chồng). Không lấy được lock ⇒ bỏ qua run này, log.
 - **Chỉ deactivate khi run hoàn tất KHÔNG lỗi trang** (một trang sync fail giữa chừng ⇒ không mark_missing_inactive, tránh ẩn oan 70% catalog).
 - Ngưỡng abort: nếu số sản phẩm sắp deactivate > `config.sync.max_deactivate_ratio` (default ví dụ 30%) ⇒ **dừng + cần admin duyệt tay** thay vì tự ẩn hàng loạt.
+
+## Nợ lại sau P2 (không chặn P3)
+
+1. **Meta dev-mode (bước 18)** — thiếu credential + HTTPS công khai. Việc vận hành, không chặn P3.
+2. **Quota free tier Gemini**: `batchEmbedContents` bị 429 rất sớm, `embedContent` đơn lẻ thì không. Provider tự lùi về đường đơn lẻ nên free tier chạy được, nhưng catalog 10k sản phẩm sẽ thành 10k request — cần cân nhắc bật billing lúc đó.
+3. **Header ký webhook Haravan chưa xác nhận** — code giả định `X-Haravan-Hmac-Sha256` theo mẫu Shopify; sửa khi có event thật.
+4. **`pyproject` khai `python <3.13`** nhưng môi trường dev đang chạy 3.14.5 — cần chốt nới ràng buộc hay cài đúng 3.12.
 
 ## Next Steps
 
