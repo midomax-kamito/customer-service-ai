@@ -168,6 +168,31 @@ export type ChannelOut = {
   has_credentials: boolean;
   /** Masked tail only — the API never returns a secret. */
   credentials_hint: string;
+  /** Phase 05 operational state; null until the channel is wired to Meta. */
+  webhook_subscribed_at: string | null;
+  token_expires_at: string | null;
+  last_error: string | null;
+  last_error_at: string | null;
+  /** Server-evaluated against `channels.token_expiry_warning_days`. */
+  token_expiring_soon: boolean;
+};
+
+export type ConnectionCheck = {
+  ok: boolean;
+  page_id: string;
+  page_name: string;
+  error: string;
+};
+
+export type SubscribeResult = {
+  ok: boolean;
+  fields: string[];
+  error: string;
+};
+
+export type SecondaryReceiver = {
+  id: string;
+  name: string;
 };
 
 /* ---------- Users ---------- */

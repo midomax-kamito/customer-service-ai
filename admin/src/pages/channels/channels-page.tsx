@@ -135,6 +135,7 @@ export function ChannelsPage() {
         <ChannelEditor
           channel={editing}
           canEditCredentials={isAdmin}
+          timeZone={timeZone}
           onClose={() => setEditing(null)}
         />
       )}

@@ -55,6 +55,15 @@ export function ConversationDetail({ conversationId, timeZone, onClose }: Props)
     },
   });
 
+  // The other half of the handoff: `take_thread_control` on the provider, then
+  // the conversation goes back to `active`. Deliberately a separate endpoint
+  // rather than a status edit — reopening locally while the Page Inbox still
+  // owns the thread would have the bot and a human replying at the same time.
+  const resume = useMutation({
+    mutationFn: () => api.post(`/api/admin/conversations/${conversationId}/resume`, {}),
+    onSuccess: refresh,
+  });
+
   const conversation = detail.data;
   const status = conversation ? conversationStatus(conversation.status) : null;
   const handedOver =
@@ -75,8 +84,14 @@ export function ConversationDetail({ conversationId, timeZone, onClose }: Props)
         )
       }
       actions={
-        conversation && !handedOver ? (
-          <Button onClick={() => setHandoffOpen((open) => !open)}>Chuyển người thật</Button>
+        conversation ? (
+          handedOver ? (
+            <Button disabled={resume.isPending} onClick={() => resume.mutate()}>
+              Trả lại cho bot
+            </Button>
+          ) : (
+            <Button onClick={() => setHandoffOpen((open) => !open)}>Chuyển người thật</Button>
+          )
         ) : null
       }
       onClose={onClose}
@@ -85,6 +100,7 @@ export function ConversationDetail({ conversationId, timeZone, onClose }: Props)
       {detail.error && <Banner tone="error">{detail.error.message}</Banner>}
       {rate.error && <Banner tone="error">{rate.error.message}</Banner>}
       {handoff.error && <Banner tone="error">{handoff.error.message}</Banner>}
+      {resume.error && <Banner tone="error">{resume.error.message}</Banner>}
 
       {handoffOpen && (
         <div className="mb-4 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
