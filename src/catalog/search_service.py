@@ -79,6 +79,7 @@ async def search_similar_products(
     min_similarity: float | None = None,
     workspace_id: int = 1,
     channel_id: int | None = None,
+    vector_out: list | None = None,
 ) -> list[ProductHit]:
     """Products relevant to `query` that the shop can actually sell.
 
@@ -107,5 +108,9 @@ async def search_similar_products(
         workspace_id=workspace_id,
         channel_id=channel_id,
     )
+    if vector_out is not None:
+        # Hand the embedding back so the caller can reuse it for the knowledge
+        # base search instead of paying for the same vector twice.
+        vector_out.append(result.vectors[0])
     scored = await vector_search(session, result.vectors[0], limit, threshold, workspace_id)
     return await _load_hits(session, scored, workspace_id)

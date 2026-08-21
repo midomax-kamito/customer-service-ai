@@ -115,24 +115,33 @@ async def search_kb(
     top_k: int | None = None,
     workspace_id: int = 1,
     channel_id: int | None = None,
+    query_vector: list[float] | None = None,
 ) -> list[str]:
-    """Most relevant chunks of the ACTIVE documents, best first."""
+    """Most relevant chunks of the ACTIVE documents, best first.
+
+    `query_vector` lets a caller that has ALREADY embedded this exact string hand
+    the vector over. The agent turn searches products and the knowledge base with
+    the same customer sentence, and embedding it twice cost two round trips and
+    two ledger rows for one question. Measured 2026-08-21.
+    """
     limit = top_k if top_k is not None else config.rag.kb_top_k
     if limit <= 0 or not config.rag.include_kb:
         return []
 
-    result = await provider.embed([query], config.embedding.task_type_query)
-    await record_embedding_usage(
-        session,
-        config,
-        model=result.model,
-        tokens_in=result.tokens_in,
-        workspace_id=workspace_id,
-        channel_id=channel_id,
-    )
+    if query_vector is None:
+        result = await provider.embed([query], config.embedding.task_type_query)
+        await record_embedding_usage(
+            session,
+            config,
+            model=result.model,
+            tokens_in=result.tokens_in,
+            workspace_id=workspace_id,
+            channel_id=channel_id,
+        )
+        query_vector = result.vectors[0]
 
     distance = KbChunk.embedding.cosine_distance(
-        bindparam("kb_query_vector", value=result.vectors[0])
+        bindparam("kb_query_vector", value=query_vector)
     )
     stmt = (
         select(KbChunk.content)
