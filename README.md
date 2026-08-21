@@ -8,9 +8,15 @@ Kế hoạch triển khai đầy đủ: [`plans/260819-1659-ai-sales-agent-platf
 
 ## Trạng thái
 
-Phase 01 (nền móng) đã xong: skeleton FastAPI, schema migration 0001, auth admin
-có phân quyền, rate limit, config engine (draft → publish → rollback), worker
-Taskiq. Các phase sau xây tiếp trên nền này.
+- **Phase 01–03 đã xong:** skeleton FastAPI, schema migration 0001, auth admin có
+  phân quyền, rate limit, config engine (draft → publish → rollback), worker
+  Taskiq, đồng bộ catalog Haravan + RAG tiếng Việt, lõi agent + đơn hàng +
+  VietQR + đối soát SePay.
+- **Phase 04 Track A đã xong:** admin SPA (dashboard chi phí, config editor có
+  diff/publish/rollback, preview chat chạy đúng pipeline production, kho kiến
+  thức) và web widget nhúng được vào website khách.
+- Phase 04 Track B (hội thoại, đơn hàng, đối soát, kênh & user trên UI) và các
+  phase sau xây tiếp trên nền này.
 
 ## Stack
 
@@ -20,6 +26,8 @@ Taskiq. Các phase sau xây tiếp trên nền này.
 | Database | PostgreSQL 16 + pgvector |
 | Queue / cache | Redis 7 + Taskiq |
 | Migration | Alembic (async) |
+| Admin UI | React 19 + Vite + TypeScript + TanStack Query + Tailwind CSS |
+| Web widget | TypeScript build IIFE 1 file, không framework |
 | Deploy | Docker Compose + Caddy |
 
 ## Chạy môi trường dev
@@ -50,6 +58,29 @@ pytest          # tự tạo DB `<tên-db>_test`, chạy alembic, Redis giả tr
 ruff check .
 ruff format .
 ```
+
+### Frontend
+
+Hai project npm tách biệt, cố ý không dùng chung `node_modules`: admin được phép
+kéo React, widget thì không — widget nằm trên trang chủ của khách nên mỗi KB đều
+là băng thông của người mua.
+
+```bash
+cd admin  && npm install && npm run dev     # SPA ở :5173, proxy /api sang :8000
+cd widget && npm install && npm run build   # ra widget/dist/widget.js (IIFE 1 file)
+```
+
+Build xong thì API tự phục vụ luôn, không cần Caddy:
+
+```bash
+cd admin && npm run build
+uvicorn src.app.main:app --reload
+# http://localhost:8000/admin        → giao diện quản trị
+# http://localhost:8000/widget/demo.html → trang mẫu nhúng widget
+```
+
+Chưa build thì `src/admin_static.py` không mount gì cả — backend vẫn chạy bình
+thường.
 
 ## Quy ước dự án
 
@@ -105,6 +136,31 @@ Hàng đợi là đường nhanh; Postgres là nguồn phục hồi. Task chỉ 
 miễn. Hết số lần retry (`runtime.task_max_retries`) thì đánh dấu `failed` ở bảng
 nghiệp vụ **và phát alert** — không nuốt lỗi im lặng.
 
+### Frontend: chọn gì, vì sao
+
+- **Data layer là TanStack Query.** Chốt 2026-08-21 (P4 yêu cầu chọn 1 và ghi lý
+  do). Lý do: sau khi publish config phải làm mới cùng lúc danh sách version, bản
+  active và diff; sau khi embed lại phải làm mới danh sách tài liệu. Tự viết
+  fetch wrapper thì phải tự làm cache + invalidate cho từng chỗ, và chỗ nào quên
+  thì màn hình hiện số đã cũ — đúng cái lỗi mà config engine sinh ra để tránh.
+  Toàn bộ cache key nằm ở `admin/src/lib/query-keys.ts`, không rải chuỗi lung tung.
+- **Không dùng UI kit nặng.** Chỉ Tailwind + vài primitive tự viết trong
+  `components/ui-primitives.tsx`. Admin cần khoảng 6 primitive; kéo về một thư
+  viện 200 component là bắt người dùng tải cho vui.
+- **Lọc / sắp xếp / phân trang luôn ở server.** `data-table.tsx` cố ý KHÔNG có
+  logic lọc: đổi cột sort thì gọi ngược lên để chủ sở hữu fetch lại với tham số
+  `sort` mới. Bảng 5.000 dòng thì browser không bao giờ giữ quá 1 trang.
+- **Form config sinh từ chính payload**, không viết cứng danh sách field. Thêm
+  một knob vào `sections.py` là UI có ngay, khỏi deploy lại frontend.
+- **Frontend không giữ giá trị nghiệp vụ.** Không tỷ giá, không ngưỡng, không mẫu
+  câu. Chi phí VND do backend quy đổi sẵn (H12 snapshot đơn giá lúc gọi), widget
+  nhận cả danh sách host QR được phép từ `/api/widget/session`.
+- **Widget không nhận history từ client.** Trình duyệt chỉ giữ session token đã
+  ký; lịch sử do server trả về, tối đa `limits.widget_history_turns` lượt.
+- **SSE không đi cùng nén.** Không có `GZipMiddleware` trong stack FastAPI, và
+  `docker/Caddyfile` loại `/api/widget/chat` + `/api/internal/chat` khỏi `encode`.
+  gzip phải đệm trước khi phát, đệm một stream token là làm hỏng nó.
+
 ### Commit
 
 Conventional commit, viết bằng **tiếng Anh**: `feat:`, `fix:`, `docs:`,
@@ -126,11 +182,16 @@ src/
 ├─ usage/      llm_usage, channel_daily_usage
 ├─ webhooks/   Meta webhook stub (dev mode)
 ├─ worker/     Taskiq broker, scheduler, tasks
-├─ catalog/    Phase 02
-├─ agent/      Phase 03
-├─ orders/     Phase 03
-├─ payments/   Phase 03
+├─ catalog/    đồng bộ Haravan, embeddings, kho kiến thức (kb_router)
+├─ agent/      orchestrator, tools, LLM gateway, chat_stream (SSE dùng chung)
+├─ orders/     đơn hàng, giữ hàng, tra cứu
+├─ payments/   VietQR, webhook SePay, ghi nhận thủ công
+├─ admin_api/  dashboard, preview conversation
+├─ admin_static.py  phục vụ bản build admin + widget
 └─ training/   Phase 06
+
+admin/          React SPA (Vite). src/{lib,components,pages}
+widget/         Widget nhúng (Vite, IIFE 1 file). src/, public/demo.html
 ```
 
 ## Điểm cần biết trước khi đi tiếp

@@ -10,6 +10,102 @@ Quy ước tài liệu: kế hoạch chi tiết nằm ở `plans/`, quy ước c
 
 ## [Unreleased]
 
+### Phase 04 Track A — Admin portal + web widget (2026-08-21)
+
+Cấu hình đổi được bằng UI, xem trước bằng chat thật, và kênh khách thật đầu tiên
+lên sóng. Track B (hội thoại, đơn hàng, đối soát, kênh & user trên UI) chưa làm.
+
+#### Added
+
+- **Admin SPA** (`admin/`, React 19 + Vite + TypeScript + TanStack Query +
+  Tailwind): đăng nhập, dashboard token/chi phí, config editor có diff –
+  publish – rollback, preview chat, kho kiến thức. Bundle 116 KB gzip.
+- **Config editor sinh form từ chính payload** (`admin/src/pages/config/config-form.tsx`):
+  không viết cứng danh sách field, nên thêm một knob vào `sections.py` là UI có
+  ngay — đúng khoản nợ "prompt chỉ sửa được bằng deploy" mà phase này trả.
+- **Preview chạy đúng pipeline production**: `POST /api/admin/preview/conversations`
+  tạo hội thoại `is_sandbox=true`, rồi chat qua `/api/internal/chat` với
+  `config_version_id` trỏ vào draft. Không có đường xử lý riêng cho preview.
+- **Dashboard chi phí** (`src/admin_api/dashboard_router.py` + `dashboard_queries.py`):
+  gom nhóm theo ngày / kênh / mục đích bằng SQL, cắt ngày theo múi giờ hiển thị
+  toàn cục (M23). **Loại hội thoại sandbox và đơn `is_test` ngay từ truy vấn đầu
+  tiên** (C2) — P6 không phải retrofit.
+- **Kho kiến thức** (`src/catalog/kb_router.py`): CRUD tài liệu, upload file văn
+  bản, và `GET /reindex-estimate` báo trước số token + VND trước khi embed lại.
+- **Web widget** (`widget/`): 1 file IIFE **4,2 KB gzip** (ngưỡng plan là 40 KB),
+  không framework, style tiền tố `csai-`, render bằng `textContent` (không có
+  `innerHTML` nào trong mã nguồn), hiện QR thanh toán và form xin số khi bàn giao.
+- **Phiên widget ký HMAC** (`src/channels/web/session_token.py`): payload gắn cứng
+  `conversation_id`, TTL theo `limits.widget_session_ttl_minutes`, verify hằng
+  thời gian. Token giả / sửa / hết hạn đều trả 401 giống hệt nhau.
+- **CORS theo config** (`src/channels/web/cors.py`): origin đọc từ
+  `limits.widget_allowed_origins` lúc chạy, thêm domain là publish config chứ
+  không deploy lại. Danh sách rỗng = chỉ same-origin (fail closed).
+- **Cron dọn hội thoại preview** (`src/worker/tasks/purge_preview_conversations.py`)
+  theo `limits.preview_retention_days`; sổ chi phí `llm_usage` được giữ lại vì
+  tiền đã tiêu thật.
+- **Phục vụ static** (`src/admin_static.py`): API tự phục vụ bản build admin +
+  widget khi chạy không có Caddy. Chưa build thì không mount gì, backend vẫn chạy.
+- 5 file test mới (43 test): phiên widget, luồng widget end-to-end, CORS, tổng hợp
+  dashboard, KB, phân trang, cách ly preview, static mount.
+
+#### Changed
+
+- **`src/agent/chat_stream.py` tách ra làm đường stream dùng chung** (C3):
+  `/api/internal/chat` và `/api/widget/chat` gọi cùng một hàm, khác nhau đúng một
+  tham số `redact`. Sửa lỗi stream ở một chỗ là sửa cho cả hai bề mặt.
+- **Event `done` mang thêm `tokens_in` / `tokens_out` / `cost_vnd` / `payment_qr`.**
+  Route widget lọc bỏ ba trường chi phí trước khi tới khách — tiền là chuyện của
+  shop, không phải của người mua; màn preview thì cần thấy để chỉnh prompt.
+- **`docker/Caddyfile`**: tách `encode` khỏi hai route SSE và bật `flush_interval -1`.
+  gzip phải đệm trước khi phát; đệm một stream token là làm hỏng nó.
+- **`limits` thêm 8 trường** cho widget / KB / preview; `handoff.web_widget_ask_phone`
+  đã có sẵn từ P1.
+- **Danh sách host QR được phép do server gửi xuống** (`payments.vietqr.qr_image_hosts`)
+  thay vì biên dịch cứng trong bundle — đổi nhà cung cấp thanh toán không phải
+  deploy lại script đang nằm trên trang chủ khách.
+
+#### Fixed (phát hiện khi chạy tay trên trình duyệt, 2026-08-21)
+
+Ba lỗi mà 371 test tự động không thấy, đều thuộc loại chỉ lộ khi có trình duyệt thật:
+
+- **SSE không hiển thị gì cả.** `sse-starlette` phát CRLF nên khung phân cách là
+  `
+
+`; cả hai client tách khung bằng `"
+
+"` → không khớp bao giờ →
+  không event nào được xử lý, bong bóng bot rỗng vĩnh viễn. Test không thấy vì
+  hàm parse trong test dùng `splitlines()` của Python (hiểu CRLF), tức là **kiểm
+  một parser khác với parser chạy thật**. Đã sửa cả hai client sang `/?
+?
+/`
+  và thêm `tests/test_sse_wire_format.py` chốt định dạng ở mức byte.
+- **Handoff báo qua event `error` bị widget bỏ qua.** Provider hỏng thì luồng
+  không bao giờ tới `done`, mà widget chỉ đọc handoff ở `done` — để lại bong bóng
+  rỗng và không hiện form xin số. `finishTurn` giờ xử lý chung cho cả hai kết cục.
+- **Đường dẫn router nhân đôi `basename`.** `NavLink to="/admin/config"` với
+  `basename: "/admin"` ra `/admin/admin/config` → rơi catch-all → ruột trang
+  trắng dưới một sidebar trông vẫn bình thường. Mọi đường dẫn trong router đã
+  đổi sang tương đối.
+- **CORS chặn nhầm chính trang phục vụ widget.** Trình duyệt gửi `Origin` cả với
+  POST cùng origin, nên "không có header = same-origin" là sai. Nay so thêm với
+  origin của chính request (`Host` + `X-Forwarded-Proto`).
+
+#### Security
+
+- Bề mặt công khai `/api/widget/*` không dùng cookie phiên admin, tắt
+  `Access-Control-Allow-Credentials`, chặn theo IP **và** theo hội thoại, cắt độ
+  dài body ở schema lẫn theo `limits.max_message_chars`.
+- Upload KB chặn bằng **nội dung** chứ không chỉ bằng đuôi file: file nhị phân đội
+  tên `.txt` vẫn rớt ở bước decode UTF-8.
+- Tham số `sort` chỉ nhận cột trong whitelist (`core.pagination.apply_sort`), có
+  test bắn thử chuỗi injection.
+- `X-Frame-Options: DENY` áp cho `/admin/*`; widget cố ý không có header này vì
+  nó sinh ra để nhúng.
+
+---
+
 ### Phase 03 — Lõi agent + đơn hàng + thanh toán (2026-08-21)
 
 Từ một câu khách nhắn tới một đơn hàng đã thanh toán: guard tiết kiệm token →

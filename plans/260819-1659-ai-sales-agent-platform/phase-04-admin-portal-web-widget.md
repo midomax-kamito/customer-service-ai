@@ -10,7 +10,7 @@
 ## Overview
 
 - **Priority:** P1
-- **Status:** pending
+- **Status:** Track A done (2026-08-21) — Track B pending
 - **Effort:** 40h (~5 ngày công)
 - **Mô tả:** Giao diện vận hành (React + Vite SPA) để cấu hình agent, xem trước ngay bằng chat thật chạy trên bản draft, quản lý kho kiến thức, theo dõi token/chi phí, hội thoại và đơn hàng. Song song: widget chat nhúng được vào website (1 file JS + SSE) — kênh khách thật đầu tiên.
 
@@ -162,29 +162,34 @@ Trang khách  →  widget.js
 20. Tests backend (widget session hợp lệ/hết hạn/giả mạo, phân trang + sort injection, tổng hợp dashboard đúng số, KB upload sai định dạng bị chặn) + kiểm thử thủ công widget trên 1 trang HTML mẫu (`widget/demo.html`).
 21. Dọn dẹp: cron xoá hội thoại preview quá n ngày (`config.limits.preview_retention_days`).
 
+> **Track A hoàn tất 2026-08-21.** Mục 12, 13, 14, 15 thuộc Track B nên còn để
+> trống; mục 20 làm phần test backend (43 test tự động), phần kiểm thử thủ công
+> widget trên trình duyệt thật chưa chạy — xem "Còn treo" trong báo cáo
+> `plans/reports/phase-04a-260821-1014-admin-portal-web-widget.md`.
+
 ## Todo List
 
-- [ ] 1. Khởi tạo Vite + React + router + data layer
-- [ ] 2. `api-client` + format VND/datetime theo timezone workspace
-- [ ] 3. `data-table` + `pagination-bar` dùng chung (server-side)
-- [ ] 4. Login + app shell phân quyền menu
-- [ ] 5. API dashboard (SQL group by) + trang Dashboard
-- [ ] 6. Trang Config (form theo section + JSON thô)
-- [ ] 7. Diff view + cảnh báo field rủi ro cao khi publish
-- [ ] 8. API preview conversation
-- [ ] 9. `chat-panel` + `sse-client` (event token/tool/done/error)
-- [ ] 10. Trang Preview (config draft + chat song song)
-- [ ] 11. KB router + trang Knowledge base (upload, re-embed, ước tính chi phí)
+- [x] 1. Khởi tạo Vite + React + router + data layer
+- [x] 2. `api-client` + format VND/datetime theo timezone workspace
+- [x] 3. `data-table` + `pagination-bar` dùng chung (server-side)
+- [x] 4. Login + app shell phân quyền menu
+- [x] 5. API dashboard (SQL group by) + trang Dashboard
+- [x] 6. Trang Config (form theo section + JSON thô)
+- [x] 7. Diff view + cảnh báo field rủi ro cao khi publish
+- [x] 8. API preview conversation
+- [x] 9. `chat-panel` + `sse-client` (event token/tool/done/error)
+- [x] 10. Trang Preview (config draft + chat song song)
+- [x] 11. KB router + trang Knowledge base (upload, re-embed, ước tính chi phí)
 - [ ] 12. Trang Catalog + sync log + nút sync ngay
 - [ ] 13. API + trang Hội thoại (list/detail/rating/handoff tay)
 - [ ] 14. API + trang Đơn hàng và Đối soát thanh toán
 - [ ] 15. Trang Kênh + Người dùng (credential che, role admin)
-- [ ] 16. Widget backend: session token HMAC + 4 endpoint + rate limit
-- [ ] 17. Widget frontend 1 file IIFE (chat, QR, form SĐT)
-- [ ] 18. CORS theo config + rà bảo mật bề mặt public
-- [ ] 19. Build pipeline (Vite → Caddy) + tắt nén cho SSE
-- [ ] 20. Tests backend + kiểm thử widget trên `demo.html`
-- [ ] 21. Cron dọn hội thoại preview
+- [x] 16. Widget backend: session token HMAC + 4 endpoint + rate limit
+- [x] 17. Widget frontend 1 file IIFE (chat, QR, form SĐT)
+- [x] 18. CORS theo config + rà bảo mật bề mặt public
+- [x] 19. Build pipeline (Vite → Caddy) + tắt nén cho SSE
+- [~] 20. Tests backend xong (43 test); kiểm thử thủ công widget trên trình duyệt thật chưa chạy
+- [x] 21. Cron dọn hội thoại preview
 
 ## Success Criteria
 
