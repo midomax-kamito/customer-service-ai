@@ -72,14 +72,36 @@ async def test_login_falls_back_to_a_strict_limiter_when_redis_is_down():
 
 async def test_public_route_is_throttled_at_the_configured_limit(client, seeded):
     """`limits.rate_limit_public_per_minute` (default 60) applies to every
-    non-probe route, not only to login."""
+    non-probe, non-webhook route.
+
+    Deliberately an unrouted path: the middleware runs before routing, so this
+    measures the throttle alone without a handler's own stricter limit joining in.
+    """
+    statuses = []
+    for _ in range(65):
+        response = await client.get("/api/definitely-not-a-route")
+        statuses.append(response.status_code)
+
+    assert statuses.count(429) > 0
+    assert statuses.index(429) == 60
+
+
+async def test_provider_webhooks_get_their_own_far_higher_bucket(client, seeded):
+    """Meta delivers from a small pool of IPs, so the public per-IP bucket is the
+    wrong shape: every 429 is a FAILED DELIVERY, and an hour of those makes Meta
+    unsubscribe the endpoint and take the shop's Messenger offline.
+
+    65 calls is past the public limit of 60 and nowhere near the webhook one, so
+    none of these may be throttled. (403 = bad signature, which is the correct
+    answer to an unsigned body and proves the request reached the handler.)
+    """
     statuses = []
     for _ in range(65):
         response = await client.post("/api/webhooks/meta", content=b"{}")
         statuses.append(response.status_code)
 
-    assert statuses.count(429) > 0
-    assert statuses.index(429) == 60
+    assert 429 not in statuses
+    assert set(statuses) == {403}
 
 
 async def test_probes_are_never_throttled(client, seeded):

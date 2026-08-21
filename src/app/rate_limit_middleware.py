@@ -9,6 +9,12 @@ believe the service is down precisely when it is busy.
 
 Routes with a stricter, more specific limit (login) enforce their own on top of
 this one; the two counters are independent by design.
+
+Provider webhooks get their own, far higher bucket. Sharing the public per-IP
+limit would have throttled Meta itself: it delivers from a small pool of
+addresses, and enough 429s in an hour make it unsubscribe the endpoint. Those
+requests are authenticated by HMAC before anything happens, so the ceiling here
+is about flooding, not about access.
 """
 
 import logging
@@ -25,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 EXEMPT_PATHS = frozenset({"/health", "/ready", "/docs", "/openapi.json"})
 ADMIN_PREFIX = "/api/admin"
+WEBHOOK_PREFIX = "/api/webhooks"
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -33,14 +40,15 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if path in EXEMPT_PATHS:
             return await call_next(request)
 
-        is_admin = path.startswith(ADMIN_PREFIX)
         async with SessionFactory() as session:
             limits = (await get_config_or_default(session)).limits
 
-        limit = (
-            limits.rate_limit_admin_per_minute if is_admin else limits.rate_limit_public_per_minute
-        )
-        scope = "admin" if is_admin else "public"
+        if path.startswith(WEBHOOK_PREFIX):
+            scope, limit = "webhook", limits.rate_limit_webhook_per_minute
+        elif path.startswith(ADMIN_PREFIX):
+            scope, limit = "admin", limits.rate_limit_admin_per_minute
+        else:
+            scope, limit = "public", limits.rate_limit_public_per_minute
 
         if not await check_limit(scope, client_ip(request), limit):
             logger.warning("rate_limited", extra={"scope": scope, "path": path})
