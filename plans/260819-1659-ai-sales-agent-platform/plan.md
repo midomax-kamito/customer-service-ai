@@ -39,7 +39,7 @@ Deploy: Docker Compose + Caddy (HTTPS tự động) trên VPS
 |---|---|---|---|---|
 | 1 | Nền móng: skeleton, schema, auth, config engine | [phase-01-foundation-skeleton-auth-config-engine.md](./phase-01-foundation-skeleton-auth-config-engine.md) | 40h | **done (2026-08-20)** — trừ track Meta (vận hành) |
 | 2 | Đồng bộ catalog Haravan + RAG embeddings | [phase-02-catalog-sync-rag-embeddings.md](./phase-02-catalog-sync-rag-embeddings.md) | 28h | **done (2026-08-20)** — cổng H14 đạt (94,4% có dấu / 90% không dấu); còn Meta dev-mode (vận hành) |
-| 3 | Lõi agent + đơn hàng + thanh toán | [phase-03-agent-core-orders-payment.md](./phase-03-agent-core-orders-payment.md) | 40h | pending |
+| 3 | Lõi agent + đơn hàng + thanh toán | [phase-03-agent-core-orders-payment.md](./phase-03-agent-core-orders-payment.md) | 40h | **done (2026-08-21)** — 4/4 cổng verify PASS; **TTFT < 2s KHÔNG đạt** (đo 10,3s), xử lý ở P4/P7 |
 | 4a | Admin core: config editor+preview, KB, dashboard (loại preview), widget embed | [phase-04-admin-portal-web-widget.md](./phase-04-admin-portal-web-widget.md) (Track A) | 28h | pending |
 | 4b | Admin mở rộng: Hội thoại+rating, Đơn hàng, Đối soát, Kênh, User | [phase-04-admin-portal-web-widget.md](./phase-04-admin-portal-web-widget.md) (Track B) | 36h | pending |
 | 5 | Kênh Facebook/Instagram + bàn giao CSKH | [phase-05-meta-channels-handoff.md](./phase-05-meta-channels-handoff.md) | 24h | pending |
@@ -106,15 +106,15 @@ Theo brainstorm §11 — nghiệm thu ở P7: config đổi không cần deploy 
 
 ## Unresolved questions
 
-1. **Bảng giá + model id LLM hiện hành** — researcher-01 dẫn "Gemini 2.5 Flash" nhưng dự án cũ đã dùng `gemini-3.6-flash` (8/2026) ⇒ số liệu đó STALE. Model id + đơn giá là **config có default placeholder**; P3 bắt buộc có bước verify từ trang giá chính chủ trước khi chốt default.
-2. **Pydantic AI: API nạp message history** — chưa verify (researcher-01 Q1). P3 có spike bắt buộc trước khi xây conversation replay.
+1. ~~**Bảng giá + model id LLM hiện hành**~~ **ĐÃ CHỐT 2026-08-21 (P3)**: giá đọc từ trang chính chủ, `pricing.models` không còn placeholder. `gemini-2.5-flash` đã bị Google khoá với tài khoản mới (404). Default đổi sang `gemini-3.7-flash` vì `gemini-3.6-flash` trả 503 ở 2/3 lượt. **Còn treo:** chốt cuối giữa `gemini-3.7-flash` (163đ/lượt) và `gemini-3.1-flash-lite` (46đ/lượt) — chờ bộ chấm điểm P6.
+2. ~~**Pydantic AI: API nạp message history**~~ **ĐÃ VERIFY 2026-08-21**: `message_history` có trên `run`/`run_stream`; `usage` là property không phải method; usage đọc được cả khi client ngắt stream. `scripts/spike-pydantic-ai-history.py` chạy lại được bất cứ lúc nào.
 3. **Haravan**: ~~tên topic webhook cho product/inventory~~ **đã thử ở P2 (2026-08-20): API quản lý webhook trả 404 trên tài khoản dev, không lấy được tên topic** — endpoint webhook đã được thiết kế không phụ thuộc tên topic nên không còn chặn; phải khai báo webhook thủ công trong trang quản trị. Còn lại: schema JSON `POST /orders`, hành vi retry — chưa verify (researcher-02 Q2, Q4), P3 phải test trên tài khoản dev trước khi phụ thuộc.
-4. **SePay**: pattern URL đầy đủ của `qr.sepay.vn` cho QR động — chưa verify từ docs (researcher-02 Q3); dự án cũ dùng `https://qr.sepay.vn/img` + query string, P3 kiểm chứng lại.
+4. **SePay**: ~~pattern URL QR~~ **ĐÃ VERIFY 2026-08-21** — `https://qr.sepay.vn/img?acc&bank&amount&des&template`, chỉ `compact` và `qronly` là template thật (`compact2` bị bỏ qua âm thầm). **Còn treo:** cách ký HMAC chưa đối chứng bằng webhook thật vì chưa có tài khoản SePay.
 5. **Instagram Conversation Routing** có cần scope mới ngoài `instagram_business_manage_messages` không — chưa rõ (researcher-02 Q5). Verify ở P2 (dev mode), gộp scope vào hồ sơ nộp ở P7.
 6. **Kênh notify CSKH khi handoff** (email / Telegram / Zalo) — chốt ở P5; thiết kế để `handoff.notify_targets` là config list, không fix cứng.
-7. **Haravan scope ghi đơn**: đo lại 2026-08-20 trên token dev — `com.read_products` **và** `com.read_orders` đều đã có (`GET /orders/count.json` trả 200, 150 đơn). `com.write_orders` **vẫn chưa xác nhận** (không thể thử bằng GET); cần xác nhận trước P3.
+7. ~~**Haravan scope ghi đơn**~~ **ĐÃ XÁC NHẬN 2026-08-21**: `POST /orders.json` thành công (đơn `#10155`, `#10156`) ⇒ token đã có `com.write_orders`.
 8. **Zalo OA / TikTok**: chỉ chừa adapter, chưa vào roadmap chính thức (brainstorm §12).
-9. **Haravan có sandbox không** — nếu không, verify `POST /orders` (P3 bước 3) = tạo đơn thật trên shop thật (kích notification + báo cáo doanh thu merchant). Cần xác nhận trước khi tin vào bước verify. (redteam assumption).
+9. ~~**Haravan có sandbox không**~~ **TRẢ LỜI 2026-08-21: KHÔNG CÓ.** Verify đã tạo **đơn thật** `#10155` và `#10156` (850.000đ mỗi đơn) trên shop thật — cần huỷ tay trong admin Haravan. Mọi lần verify ghi dữ liệu về sau phải xin phép trước.
 10. **PDPD NĐ13/2023 — chính sách lưu trữ + xoá PII**: chu kỳ retention cho `conversation`/`order`/`payment_transaction`, quy trình data-subject erasure — chốt với chủ hệ thống, thiết kế ở P7 (mặc định retention là config, không fix cứng). (redteam security H7).
 11. **Tiên quyết Meta App Review** (làm ở P7 khi nộp — validate 2026-08-19 "dev mode trước, duyệt sau"): Privacy Policy URL + Data-Deletion callback URL. HTTPS công khai (subdomain/tunnel) vẫn cần từ tuần 1 vì webhook dev mode cũng đòi. Screencast dùng use case thật khi sản phẩm đã hoàn chỉnh. (redteam H13 + validate).
 

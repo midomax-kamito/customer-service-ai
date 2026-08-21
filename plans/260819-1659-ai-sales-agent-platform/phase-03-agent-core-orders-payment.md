@@ -11,7 +11,7 @@
 ## Overview
 
 - **Priority:** P1
-- **Status:** pending
+- **Status:** done (2026-08-21)
 - **Effort:** 40h (~5 ngày công)
 - **Mô tả:** Xây orchestrator hội thoại (guard tiết kiệm token → lịch sử + tóm tắt → RAG → Pydantic AI + tools), 6 tool nghiệp vụ, luồng giữ hàng → tạo đơn → sinh VietQR → webhook SePay đối soát, và đẩy đơn sang Haravan theo cờ config. Kết thúc phase: chạy được 1 hội thoại chốt đơn end-to-end qua API nội bộ (chưa có UI — UI ở P4).
 
@@ -174,28 +174,28 @@ POST /api/webhooks/sepay
 
 ## Todo List
 
-- [ ] 1. Spike Pydantic AI message history → report (chặn bước 14)
-- [ ] 2. Verify model id + đơn giá LLM → cập nhật config defaults
-- [ ] 3. Verify schema `POST /orders` Haravan trên tài khoản dev
-- [ ] 4. Verify URL QR + chế độ auth webhook SePay
-- [ ] 5. Model + migration 0003 (order, order_item, stock_reservation, payment_transaction, handoff_event)
-- [ ] 6. `order_code.py` (sinh + parse mã base32 ngẫu nhiên)
-- [ ] 7. `phone.py` chuẩn hoá SĐT VN
-- [ ] 8. `reservation_service.py` (tồn khả dụng, hold/commit/release, `FOR UPDATE`)
-- [ ] 9. `orders/service.py` tạo đơn + idempotency + snapshot
-- [ ] 10. `vietqr.py` sinh QR từ `order.total_amount`
-- [ ] 11. LLM gateway + usage recorder + fake provider
-- [ ] 12. `variant_matcher.py` (port kèm luật token < 4 ký tự)
-- [ ] 13. 6 tool + registry
-- [ ] 14. Guards + history/summary + context builder + orchestrator + Redis lock
-- [ ] 15. `POST /api/internal/chat` SSE
-- [ ] 16. Webhook SePay (logic tách riêng) + script mô phỏng
-- [ ] 17. Đẩy đơn Haravan (worker, limiter chung, retry)
-- [ ] 18. Tra cứu đơn công khai (mã + SĐT, rate limit)
-- [ ] 19. Cron: hết hạn reservation, retry đẩy đơn, rollup usage
-- [ ] 20. Handoff service + `handoff_event` + hook notify (cắm kênh ở P5)
-- [ ] 21. Tests đầy đủ theo test matrix
-- [ ] 22. Đo TTFT + chi phí thật/lượt → report
+- [x] 1. Spike Pydantic AI message history → report (chặn bước 14)
+- [x] 2. Verify model id + đơn giá LLM → cập nhật config defaults
+- [x] 3. Verify schema `POST /orders` Haravan trên tài khoản dev
+- [x] 4. Verify URL QR + chế độ auth webhook SePay
+- [x] 5. Model + migration 0003 (order, order_item, stock_reservation, payment_transaction, handoff_event)
+- [x] 6. `order_code.py` (sinh + parse mã base32 ngẫu nhiên)
+- [x] 7. `phone.py` chuẩn hoá SĐT VN
+- [x] 8. `reservation_service.py` (tồn khả dụng, hold/commit/release, `FOR UPDATE`)
+- [x] 9. `orders/service.py` tạo đơn + idempotency + snapshot
+- [x] 10. `vietqr.py` sinh QR từ `order.total_amount`
+- [x] 11. LLM gateway + usage recorder + fake provider
+- [x] 12. `variant_matcher.py` (port kèm luật token < 4 ký tự)
+- [x] 13. 6 tool + registry
+- [x] 14. Guards + history/summary + context builder + orchestrator + Redis lock
+- [x] 15. `POST /api/internal/chat` SSE
+- [x] 16. Webhook SePay (logic tách riêng) + script mô phỏng
+- [x] 17. Đẩy đơn Haravan (worker, limiter chung, retry)
+- [x] 18. Tra cứu đơn công khai (mã + SĐT, rate limit)
+- [x] 19. Cron: hết hạn reservation, retry đẩy đơn, rollup usage
+- [x] 20. Handoff service + `handoff_event` + hook notify (cắm kênh ở P5)
+- [x] 21. Tests đầy đủ theo test matrix
+- [x] 22. Đo TTFT + chi phí thật/lượt → report
 
 ## Success Criteria
 
@@ -320,6 +320,21 @@ Các thay đổi bắt buộc từ phân xử red team (`reports/redteam-adjudic
 
 ### M24 — Idempotency chỉ chặn đơn đang hiệu lực
 - Sửa bước 9 + Success Criteria: `idempotency_key` chỉ trả lại đơn cũ khi đơn đó còn `pending_payment` **và** chưa hết hạn. Đơn `paid`/`cancelled`/`expired` cùng giỏ ⇒ **cho tạo đơn MỚI** kèm câu xác nhận của bot ("mình đặt lại đơn mới nha"). Sửa success criterion "lần 2 trả lại mã cũ" thành "lần 2 trả lại mã cũ **chỉ khi đơn cũ còn chờ thanh toán**".
+
+## Kết quả thực thi (2026-08-21)
+
+Báo cáo đầy đủ: `plans/reports/phase-03-260821-0822-agent-orders-payment.md`.
+
+- 22/22 bước xong; 313 test pass (trước phase là 173); migration 0003 up/down sạch.
+- 4/4 cổng verify PASS — chi tiết ở `verify-260821-0822-pydantic-ai-llm-pricing.md`
+  và `verify-260821-0822-haravan-orders-sepay.md`.
+- **KHÔNG đạt tiêu chí TTFT < 2s**: đo được trung vị 10,3s. Nguyên nhân và hướng xử lý ở §4.1 báo cáo.
+- Chi phí thật: 46đ/lượt (`gemini-3.1-flash-lite`) hoặc 163đ/lượt (`gemini-3.x-flash`), so với ước
+  lượng "vài chục đồng" ở brainstorm §10.6.
+- Sửa so với plan: model mặc định đổi sang `gemini-3.7-flash` (3.6-flash trả 503 ở 2/3 lượt);
+  `rollup_usage` → `reconcile_usage` chỉ cảnh báo; `qr_template` giới hạn `compact|qronly`.
+- Còn treo: huỷ 2 đơn test Haravan (#10155, #10156); chưa có `SEPAY_WEBHOOK_SECRET` và
+  `payment.account_number` nên tool `get_payment_qr` chưa được nạp; HMAC SePay chưa đối chứng thật.
 
 ## Next Steps
 

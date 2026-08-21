@@ -10,6 +10,96 @@ Quy ước tài liệu: kế hoạch chi tiết nằm ở `plans/`, quy ước c
 
 ## [Unreleased]
 
+### Phase 03 — Lõi agent + đơn hàng + thanh toán (2026-08-21)
+
+Từ một câu khách nhắn tới một đơn hàng đã thanh toán: guard tiết kiệm token →
+lịch sử + tóm tắt → RAG → agent có 6 công cụ → giữ hàng → tạo đơn → VietQR →
+đối soát webhook SePay. Chi tiết + số đo: `plans/reports/phase-03-260821-0822-agent-orders-payment.md`.
+
+#### Added
+
+- **Orchestrator hội thoại** (`src/agent/`): một đường code duy nhất phục vụ
+  `/api/internal/chat`, widget và preview (C3), stream SSE với hợp đồng event
+  `token` / `tool` / `done` / `error`.
+- **Guard chạy trước LLM**, rẻ trước đắt sau: hội thoại đã bàn giao → từ khoá gặp
+  người → xã giao trả template → hết hạn mức lượt → hết budget ngày. Chặn ở đây
+  tiết kiệm **100%** token của lượt đó, và test đo bằng số dòng `llm_usage` chứ
+  không đo bằng câu chữ.
+- **6 công cụ nghiệp vụ** (`src/agent/tools/`). Input model **không có trường giá**;
+  giá và tồn đọc lại từ DB bên trong transaction, nên không câu prompt nào tạo
+  được đơn 0đ. `conversation_id` là dữ kiện của server, model không truyền vào được.
+- **Schema đơn + thanh toán** (migration `0003_orders_payments`): `order`,
+  `order_item`, `stock_reservation`, `payment_transaction`, `handoff_event`.
+- **Giữ hàng chống bán trùng**: `SELECT ... FOR UPDATE` khoá biến thể theo thứ tự
+  id tăng dần (tránh deadlock), reservation có TTL, và tồn khả dụng trừ **cả**
+  reservation đã `committed` của đơn chưa đẩy sang Haravan (C1) — đây là khoảng
+  hở mà thiết kế đầu bỏ sót.
+- **Đối soát SePay** (`src/payments/sepay_webhook.py`): thuần logic, không gọi
+  mạng, không gọi LLM. `sepay_transaction_id` unique là cổng idempotency cho 7 lần
+  retry trong 5 giờ của SePay; mọi callback nhận diện được đều để lại dòng audit
+  kể cả khi không khớp đơn nào.
+- **Tra cứu đơn công khai**: bắt buộc khớp **mã + số điện thoại**, sai mã và sai
+  số cho ra **cùng một câu trả lời** nên không dùng làm oracle dò đơn được. Rate
+  limit theo IP **fail-closed** cộng bộ đếm theo đơn trong Postgres (M16).
+- **Đẩy đơn Haravan** (nền, có retry, dùng chung limiter với sync catalog). Haravan
+  lỗi **không bao giờ** làm đổi trạng thái đơn nội bộ.
+- **Kế toán chi phí LLM**: mỗi lời gọi ghi `llm_usage` kèm **snapshot đơn giá**;
+  model thiếu giá thì **fail-fast** thay vì tính bằng 0 rồi báo cáo sai (H12).
+- **Cron**: hết hạn giữ hàng (mỗi phút), hết hạn đơn + cảnh báo đơn treo (5 phút),
+  retry đẩy Haravan (5 phút), đối chiếu bộ đếm usage (hằng ngày, **chỉ cảnh báo
+  chứ không ghi đè** — M22).
+- **Đường phục hồi thủ công** `POST /api/admin/payments/manual-record` (H9) cho
+  trường hợp SePay cạn 7 lần retry mà callback vẫn không tới.
+- **Model chat giả tất định** dựng trên `FunctionModel` của Pydantic AI, nên test
+  đi đúng code path production. Toàn bộ suite **không gọi mạng**.
+
+#### Changed
+
+- `llm.model` mặc định: `gemini-3.6-flash` → **`gemini-3.7-flash`**. Đo thật ngày
+  2026-08-21: 3.6-flash trả HTTP 503 "high demand" ở **2/3 lượt** và TTFT trung vị
+  19s; 3.7-flash trả lời đủ, cùng giá niêm yết.
+- `llm.summary_model` → `gemini-3.1-flash-lite` (rẻ hơn 3× input, 2,5× output).
+- `pricing.models` hết placeholder: giá thật cho cả hai model, đọc trang chính chủ.
+- `payment.qr_template` giới hạn còn `compact` | `qronly`. Đo được `compact2` — giá
+  trị mặc định cũ — **không phải template hợp lệ**: SePay lặng lẽ trả ảnh mặc định.
+  Giá trị lạ bị ép về `compact` kèm WARNING chứ **không** reject, vì reject sẽ làm
+  config đã publish không load được và app không khởi động nổi.
+- Một lượt chỉ **embed câu khách một lần**: tìm sản phẩm và tìm kho kiến thức dùng
+  chung một vector thay vì gọi provider hai lần cho cùng một câu.
+- `prompt_caching_enabled` mặc định bật, nghĩa là `context_builder` xếp tĩnh trước
+  động sau để ăn implicit cache của Gemini. Đo được `cache_read_tokens` > 0 trong
+  pipeline thật.
+
+#### Security
+
+- **Chi tiết thanh toán chỉ ra từ công cụ (H6):** thêm hard rule cấm model tự gõ
+  số tài khoản, và bỏ qua mọi hướng dẫn chuyển tiền nằm trong mô tả sản phẩm hay
+  tài liệu KB — hai nguồn mà người ngoài ghi được.
+- **Webhook SePay mặc định HMAC-SHA256** trên raw body, so sánh hằng thời gian ở
+  **mọi nhánh**; sai chữ ký → 401 và **không ghi gì cả**, để audit log không thành
+  chỗ ai cũng viết được.
+- **Cross-check tài khoản nhận (C5):** tiền vào tài khoản không khớp cấu hình thì
+  ghi `unmatched` + cảnh báo, **không bao giờ** flip đơn sang `paid`.
+- **Cách ly sandbox (C2):** hội thoại preview/scenario giữ hàng không trừ tồn của
+  khách thật, đơn đánh dấu `is_test` và không bao giờ đẩy sang Haravan dù cờ bật,
+  token tính vào budget ảo riêng.
+- **Mã đơn ngẫu nhiên 10 ký tự base32** thay số tuần tự; log không bao giờ chứa
+  số điện thoại đầy đủ (`mask_phone`).
+
+#### Known issues
+
+- **TTFT < 2s chưa đạt** — đo trung vị **10,3s**. Nguyên nhân đo được: độ trễ và
+  tình trạng quá tải phía Google (503 trên cả 3.6-flash lẫn 3.7-flash trong ngày
+  đo), prompt vào ~7.200 token/lượt, và một vòng embedding nằm trước lời gọi model.
+  Hướng xử lý cần quyết định kiến trúc ở P4/P7.
+- **Chi phí thật/lượt**: 46đ (`gemini-3.1-flash-lite`) hoặc 163đ (`gemini-3.x-flash`),
+  so với ước lượng "vài chục đồng" trong brainstorm. Chênh lệch đến từ **token suy
+  nghĩ ẩn**: 469 trong 538 token đầu ra của một câu trả lời hai câu là `thoughts`,
+  khách không thấy nhưng vẫn tính theo giá output.
+- Xác thực HMAC của SePay **chưa đối chứng bằng webhook thật** (chưa có tài khoản).
+- `payment.account_number` chưa cấu hình ⇒ công cụ `get_payment_qr` **chưa được nạp**
+  vào bộ công cụ, bot chưa đưa QR cho khách được.
+
 ### Phase 02 — Đồng bộ catalog Haravan + RAG (2026-08-20)
 
 Kéo sản phẩm/tồn kho từ Haravan theo lịch, sinh embedding có kiểm soát chi phí, và
