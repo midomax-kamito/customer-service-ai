@@ -302,6 +302,11 @@ class LimitsConfig(SectionModel):
     # about keeping one paste from blowing up the embedding bill.
     kb_max_upload_bytes: int = Field(1_000_000, ge=1000, le=50_000_000)
     kb_max_document_chars: int = Field(200_000, ge=500, le=5_000_000)
+    # Minimum length for an admin-portal password. Config, not a constant: the
+    # shop's own policy changes, and raising a floor should not need a deploy.
+    # The upper bound stops someone setting a floor above bcrypt's 72-byte
+    # ceiling, which would make every password unsettable.
+    admin_password_min_length: int = Field(10, ge=8, le=72)
 
     @field_validator("widget_allowed_origins", mode="after")
     @classmethod

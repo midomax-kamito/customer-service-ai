@@ -6,6 +6,7 @@ from src.admin_api.conversation_router import router as conversation_router
 from src.admin_api.dashboard_router import router as dashboard_router
 from src.admin_api.preview_router import router as preview_router
 from src.admin_api.reconciliation_router import router as reconciliation_router
+from src.admin_api.user_router import router as user_router
 from src.agent.router import router as agent_router
 from src.auth.router import router as auth_router
 from src.catalog.kb_router import router as kb_router
@@ -32,6 +33,7 @@ api_router.include_router(dashboard_router)
 api_router.include_router(conversation_router)
 api_router.include_router(preview_router)
 api_router.include_router(reconciliation_router)
+api_router.include_router(user_router)
 api_router.include_router(widget_router)
 api_router.include_router(orders_router)
 api_router.include_router(payments_router)

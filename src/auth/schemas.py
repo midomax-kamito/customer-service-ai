@@ -24,3 +24,15 @@ class UserOut(BaseModel):
 class LoginResponse(BaseModel):
     user: UserOut
     expires_at: datetime
+
+
+class SessionUser(UserOut):
+    """`/me`, which is the SPA's bootstrap call.
+
+    It carries the workspace display timezone so every screen formats timestamps
+    the same way (M23: one global zone, not the viewer's browser). Putting it
+    here means one request instead of one per page — and no screen that quietly
+    falls back to local time because it had nothing better.
+    """
+
+    timezone: str

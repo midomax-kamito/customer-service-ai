@@ -11,11 +11,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.settings import get_settings
 from src.auth.models import AppUser, UserSession
+from src.core.errors import AppError
 from src.core.password import hash_password, needs_rehash, verify_password
 from src.core.security import hash_session_token, new_session_token
 from src.core.time_utils import utc_in, utc_now
 
 logger = logging.getLogger(__name__)
+
+
+async def enforce_password_policy(session: AsyncSession, password: str) -> None:
+    """Reject a password shorter than the configured floor.
+
+    The floor lives in `limits.admin_password_min_length`, not in a constant
+    here: it is shop policy, and tightening it should not need a deploy.
+    """
+    from src.config.resolver import get_config_or_default
+
+    config = await get_config_or_default(session)
+    minimum = config.limits.admin_password_min_length
+    if len(password) < minimum:
+        raise AppError("password_too_short", f"Mật khẩu phải có ít nhất {minimum} ký tự", 422)
 
 
 async def authenticate(session: AsyncSession, email: str, password: str) -> AppUser | None:
@@ -86,13 +101,21 @@ async def revoke_session(session: AsyncSession, token: str) -> None:
     )
 
 
-async def revoke_all_for_user(session: AsyncSession, user_id: int) -> None:
-    """Used when a password changes or an account is disabled."""
-    await session.execute(
-        update(UserSession)
-        .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
-        .values(revoked_at=utc_now())
+async def revoke_all_for_user(
+    session: AsyncSession, user_id: int, *, keep_token: str | None = None
+) -> None:
+    """Used when a password changes, a role changes or an account is disabled.
+
+    `keep_token` spares one live cookie. It exists for the self-service password
+    change: every other session must die, but throwing the operator to the login
+    screen as the reward for rotating their own password teaches them not to.
+    """
+    stmt = update(UserSession).where(
+        UserSession.user_id == user_id, UserSession.revoked_at.is_(None)
     )
+    if keep_token is not None:
+        stmt = stmt.where(UserSession.token_hash != hash_session_token(keep_token))
+    await session.execute(stmt.values(revoked_at=utc_now()))
 
 
 async def purge_expired_sessions(session: AsyncSession) -> int:
