@@ -36,7 +36,7 @@ os.environ["APP_ENCRYPTION_KEYS"] = ",".join(
 
 import fakeredis.aioredis  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
+from sqlalchemy import select, text  # noqa: E402
 
 from src.app.main import app  # noqa: E402
 from src.auth.models import ROLE_ADMIN, ROLE_EDITOR, AppUser  # noqa: E402
@@ -167,6 +167,31 @@ async def seeded(session) -> dict:
         "editor": editor,
         "version": version,
     }
+
+
+@pytest.fixture
+async def fake_published_config(session, seeded, fake_redis):
+    """Republish the seeded config with the scripted model (and any overrides).
+
+    The published payload is what a request-path test resolves, so switching the
+    model has to happen THERE rather than in a local `AgentConfig` object. The
+    Redis key is dropped so the next read does not serve the previous payload.
+    """
+    from src.config.models import STATUS_PUBLISHED, AgentConfigVersion
+    from src.config.resolver import cache_key
+    from src.core.redis_client import get_redis
+    from tests.factories import build_config
+
+    async def _publish(**overrides):
+        version = await session.scalar(
+            select(AgentConfigVersion).where(AgentConfigVersion.status == STATUS_PUBLISHED)
+        )
+        version.payload = build_config(**overrides).model_dump(mode="json")
+        await session.commit()
+        await get_redis().delete(cache_key(1))
+        return version
+
+    return _publish
 
 
 @pytest.fixture
