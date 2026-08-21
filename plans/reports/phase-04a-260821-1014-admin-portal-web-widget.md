@@ -109,8 +109,8 @@ tách khỏi `kb_router.py`; `version-history.tsx` + `config-confirmations.tsx` 
 | Nhúng `demo.html`, chat được, không đụng CSS trang chủ | ✅ chạy tay trên Chromium — xem "Kiểm thử trên trình duyệt" bên dưới |
 | Lịch sử do server trả sau khi tải lại trang | ✅ chạy tay: 4 lượt quay lại đủ, widget không gửi lên lượt nào |
 | Form xin SĐT khi handoff, số lưu vào `conversation` | ✅ chạy tay: `customer_phone = 0912345678` trong DB |
-| Sửa draft → preview thấy ngay, khách thật vẫn bản published | ⚠️ có test cách ly, **chưa demo được vì model đang 503** |
-| Chốt 1 đơn qua widget, thấy QR | ⚠️ **chưa chạy được: `gemini-3.7-flash` trả 503 suốt buổi test** |
+| Sửa draft → preview thấy ngay, khách thật vẫn bản published | ✅ chạy tay: đổi `llm.model` trong draft → lượt kế gọi đúng model mới; published v8 không đổi |
+| Chốt 1 đơn, thấy QR | ✅ chạy tay **qua Preview** (xem "Chốt đơn + QR" bên dưới). Qua widget thì chưa, vì widget đọc bản published mà model published đang 503 |
 | Firefox / Safari / Safari iOS | ⚠️ mới chạy Chromium; layout 390×760 đã kiểm |
 
 ## Kiểm thử trên trình duyệt (2026-08-21, Chromium qua Playwright)
@@ -120,8 +120,10 @@ Chạy thiệt trên `demo.html` với API + Postgres + Redis thật. **Bắt đ
 
 ### 1. SSE không hiển thị gì cả (nghiêm trọng nhất)
 
-`sse-starlette` phát **CRLF**, khung phân cách là `
-
+`sse-starlette` phát **CRLF**, khung phân cách là `
+
+
+
 `. Cả hai client
 (`widget/src/api.ts` và `admin/src/lib/sse-client.ts`) tách khung bằng `"
 
@@ -132,8 +134,10 @@ trơn, vĩnh viễn.
 Vì sao test không thấy: hàm `parse_sse` trong test dùng `splitlines()` của Python,
 vốn hiểu CRLF. Tức là **test kiểm một parser khác với parser chạy thật**.
 
-Sửa: cả hai tách bằng `/?
-?
+Sửa: cả hai tách bằng `/
+?
+
+?
 /`. Thêm `tests/test_sse_wire_format.py` chốt
 định dạng ở mức **byte**, không phải mức event đã parse.
 
@@ -146,7 +150,24 @@ nên bỏ mất: để lại bong bóng xám rỗng, không hiện form xin SĐT
 Sửa: `finishTurn` xử lý chung cho cả `done` lẫn `error`; `onError` nhận nguyên
 object thay vì chỉ chuỗi message.
 
-### 3. Đường dẫn router bị nhân đôi `basename`
+### 3. Editor cấu hình hiển thị sai sau khi lưu
+
+Lưu draft xong, form vẫn hiện giá trị **trước khi sửa**, và badge "chưa lưu" không
+tắt — dù server đã lưu đúng (lượt chat kế tiếp dùng đúng model mới). Nguyên nhân:
+form đọc baseline từ cache React Query, mà cache không được làm mới kịp.
+
+Với một editor cấu hình thì đây không phải lỗi thẩm mỹ: người vận hành đọc là "sửa
+hụt" rồi sửa lại lần nữa. Sửa: `useDraftEditor` giữ baseline **trong state của
+component**, nhận thẳng payload server vừa xác nhận — không phụ thuộc cache nữa.
+
+### 4. Asset cũ trả về HTML thay vì 404
+
+Sau khi build lại, trình duyệt còn `index.html` cũ nên xin file asset đã đổi hash;
+fallback SPA trả về `index.html` cho file `.js`, sinh lỗi strict-MIME che mất
+nguyên nhân thật. Sửa: chỉ fallback cho **route**, còn đường dẫn có đuôi file thì
+để nguyên 404 cho trình duyệt tự tải lại.
+
+### 5. Đường dẫn router bị nhân đôi `basename`
 
 `createBrowserRouter(..., {basename: "/admin"})` mà `NavLink to="/admin/config"`
 → ra `/admin/admin/config`, rơi vào catch-all, **ruột trang trắng trơn** dưới một
@@ -172,6 +193,40 @@ ghi `/admin/...` đầy đủ là `api-client.ts` vì nó `location.assign` cả
 | Dashboard với dữ liệu thật | ✅ 3 hội thoại, handoff 100%, chi phí VND, loại sandbox |
 | CORS same-origin | ✅ (xem mục dưới) |
 
+### Chốt đơn + QR (chạy qua Preview, 2026-08-21)
+
+Model published (`gemini-3.7-flash`) trả 503 suốt buổi, nên luồng đơn được nghiệm
+thu **qua Preview với một draft dùng `gemini-3.1-flash-lite`** — không publish, không
+đụng khách thật. Đây đúng là công dụng của Preview.
+
+Đơn `DH-N0AS1S8Y9Y`, tool chạy đủ: `reserve_stock` → `create_order` → `get_payment_qr`.
+QR do tool sinh: `https://qr.sepay.vn/img?acc=...&bank=MBBank&amount=1300000&des=DH-N0AS1S8Y9Y&template=compact`.
+
+**Cách ly C2 kiểm tại DB, không tin lời model:**
+
+| Cột | Giá trị |
+|---|---|
+| `order.is_test` | `True` |
+| `order.haravan_push_status` | `skipped` |
+| `order.haravan_order_id` | `None` — **không hề đụng Haravan** |
+| `conversation.is_sandbox` | `True` |
+| `stock_reservation.is_sandbox` | `True` — **không giữ tồn thật** |
+
+**Guard budget sandbox cũng nổ đúng lúc:** sau ~211.000 token trong ngày, kênh preview
+bị chặn với lý do "Kênh đã dùng hết hạn mức token trong ngày" và chuyển handoff. Một
+phiên test chạy loạn không thể đốt hết ngân sách phục vụ khách thật (C2).
+
+**Thiếu cấu hình, không phải lỗi code:** `payment.bank_code` và `payment.account_number`
+đang **rỗng** trong config đang chạy, nên đường QR không thể chạy cho tới khi chủ shop
+điền vào. Lượt test trên dùng số giả nạp vào **draft**, đã reset lại sau khi đo xong.
+
+### Model chép sai số tài khoản — bằng chứng cho H6
+
+Tool sinh `acc=0123456789`; model viết lại trong câu trả lời thành `acc=01234567898`
+— **thừa một chữ số**. Đây là lý do luật H6 tồn tại: số tài khoản chỉ được tới khách
+qua ảnh QR, không bao giờ qua chữ của model. Cần siết `persona.hard_rules` để cấm in
+nguyên URL QR ra text (việc của P6, ghi nhận ở đây).
+
 ### CORS: same-origin cũng gửi `Origin`
 
 Thiết kế ban đầu coi "không có header `Origin`" là dấu hiệu same-origin. Sai:
@@ -182,17 +237,25 @@ nói `https`). Bắt được trước khi mở trình duyệt, nhờ đọc l�
 
 ## Còn treo
 
-1. **`gemini-3.7-flash` trả 503 "high demand" suốt buổi test** (3 lần liên tiếp,
-   11:18–11:27). Không phải lỗi P4 — đường xử lý lỗi chạy đúng bài. Nhưng vì vậy
-   **chưa chốt được đơn qua widget và chưa thấy QR thật**. Đây chính là câu hỏi
-   treo số 1 trong `plan.md` (chọn giữa `gemini-3.7-flash` 163đ và
-   `gemini-3.1-flash-lite` 46đ) — cần chủ repo chốt, không tự đổi config published.
-2. **Chưa đo p95 API list < 300ms** trên dữ liệu thật. Truy vấn đã dùng index sẵn
+1. **`gemini-3.7-flash` trả 503 "high demand" suốt buổi test.** Không phải lỗi P4 —
+   đường xử lý lỗi chạy đúng bài, và `gemini-3.1-flash-lite` chạy tốt cùng lúc đó.
+   Câu hỏi treo số 1 trong `plan.md` (163đ vs 46đ mỗi lượt) cần chủ repo chốt;
+   không tự đổi config published. Đo được ở buổi này: flash-lite tốn 33–137đ/lượt.
+2. **`payment.bank_code` / `payment.account_number` đang rỗng** trong config đang
+   chạy → khách thật chưa nhận được QR. Chủ shop phải điền rồi publish.
+3. **Chưa chốt đơn qua chính widget** (mới qua Preview), vì widget đọc bản published.
+   Làm được ngay khi chốt xong mục 1.
+4. **Khung chat Preview chưa hiện ảnh QR** — widget thì có. `done` đã mang sẵn
+   `payment_qr`, chỉ thiếu phần render; nên bổ sung để Preview đúng nghĩa
+   "thấy gì được nấy".
+5. **"Chat mới" không xoá transcript cũ** trên khung Preview: hội thoại mới đã được
+   tạo đúng (kiểm ở DB) nhưng màn hình vẫn giữ lượt cũ, dễ gây hiểu nhầm.
+9. **Chưa đo p95 API list < 300ms** trên dữ liệu thật. Truy vấn đã dùng index sẵn
    có và phân trang server-side, nhưng chưa có số.
-3. **Mới test Chromium.** Firefox / Safari / Safari iOS chưa chạy.
-4. **TTFT < 2s của P3 vẫn chưa đạt** (đo 10,3s ở P3). Phase này không đụng tới;
+6. **Mới test Chromium.** Firefox / Safari / Safari iOS chưa chạy.
+7. **TTFT < 2s của P3 vẫn chưa đạt** (đo 10,3s ở P3). Phase này không đụng tới;
    vẫn treo cho P7 như plan.md ghi.
-5. **Rollback trên UI chỉ bật cho version `archived`.** `publish_service.rollback_to`
+8. **Rollback trên UI chỉ bật cho version `archived`.** `publish_service.rollback_to`
    nhận version bất kỳ; UI thu hẹp lại cho đỡ nhầm. Nếu vận hành thấy vướng thì nới ra.
 
 ## Track B chưa làm
