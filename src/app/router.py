@@ -2,10 +2,14 @@
 
 from fastapi import APIRouter, Response, status
 
+from src.admin_api.dashboard_router import router as dashboard_router
+from src.admin_api.preview_router import router as preview_router
 from src.agent.router import router as agent_router
 from src.auth.router import router as auth_router
+from src.catalog.kb_router import router as kb_router
 from src.catalog.router import router as catalog_router
 from src.channels.router import router as channels_router
+from src.channels.web.widget_router import router as widget_router
 from src.config.router import router as config_router
 from src.core.db import check_db
 from src.core.redis_client import check_redis
@@ -20,7 +24,11 @@ api_router.include_router(auth_router)
 api_router.include_router(config_router)
 api_router.include_router(channels_router)
 api_router.include_router(catalog_router)
+api_router.include_router(kb_router)
 api_router.include_router(agent_router)
+api_router.include_router(dashboard_router)
+api_router.include_router(preview_router)
+api_router.include_router(widget_router)
 api_router.include_router(orders_router)
 api_router.include_router(payments_router)
 api_router.include_router(meta_webhook_router)
