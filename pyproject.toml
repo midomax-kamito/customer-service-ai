@@ -21,6 +21,10 @@ dependencies = [
     "cryptography>=44.0",
     "httpx>=0.28",
     "sse-starlette>=2.1",
+    # Chat agent + tool calling. Verified 2026-08-21 against the live Google API
+    # (plans/reports/verify-260821-0822-pydantic-ai-llm-pricing.md); the slim
+    # package plus the google extra is everything the orchestrator uses.
+    "pydantic-ai-slim[google]>=2.32",
     "python-multipart>=0.0.20",
     # Windows ships no IANA tz database; without this every ZoneInfo() raises.
     "tzdata>=2025.1",

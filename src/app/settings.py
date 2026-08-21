@@ -44,7 +44,22 @@ class Settings(BaseSettings):
     # config engine; only the credential belongs in the environment.
     embedding_api_key: str = ""
 
+    # Chat LLM key. Same Google credential as the embedding key in practice,
+    # so an empty value falls back to it rather than failing to boot; keeping
+    # the variable separate lets the two be rotated independently later.
+    llm_api_key: str = ""
+
+    # SePay webhook credential. Whether it is checked as an HMAC key or an
+    # API key is `payment.webhook_auth_mode` in the config engine; an empty
+    # value makes the endpoint reject EVERYTHING, which is the safe default
+    # for a surface that can mark orders paid.
+    sepay_webhook_secret: str = ""
+
     db_echo: bool = Field(default=False, description="Echo SQL — debugging only")
+
+    @property
+    def chat_api_key(self) -> str:
+        return self.llm_api_key or self.embedding_api_key
 
     @property
     def is_production(self) -> bool:
