@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -71,6 +72,12 @@ class Conversation(Base, TimestampMixin, WorkspaceMixin):
     customer_phone: Mapped[str | None] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(
         String(24), nullable=False, default=STATUS_ACTIVE, server_default=STATUS_ACTIVE, index=True
+    )
+    # C2: preview/scenario conversations are quarantined — their reservations do
+    # not consume real stock, their orders never reach Haravan, and their token
+    # spend counts against a separate budget.
+    is_sandbox: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
     )
     handoff_reason: Mapped[str | None] = mapped_column(String(120))
     handoff_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

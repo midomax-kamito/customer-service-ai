@@ -28,9 +28,25 @@ CHANNEL_MESSENGER = "messenger"
 CHANNEL_INSTAGRAM = "instagram"
 CHANNEL_ZALO = "zalo"
 CHANNEL_TIKTOK = "tiktok"
-CHANNEL_TYPES = (CHANNEL_WEB, CHANNEL_MESSENGER, CHANNEL_INSTAGRAM, CHANNEL_ZALO, CHANNEL_TIKTOK)
+# C2: two synthetic surfaces. They are channel TYPES rather than a flag on the
+# web channel so the budget guard reads a separate `channel_daily_usage` row and
+# a runaway preview cannot spend a real customer's daily allowance.
+CHANNEL_PREVIEW = "preview"
+CHANNEL_SCENARIO = "scenario"
+CHANNEL_TYPES = (
+    CHANNEL_WEB,
+    CHANNEL_MESSENGER,
+    CHANNEL_INSTAGRAM,
+    CHANNEL_ZALO,
+    CHANNEL_TIKTOK,
+    CHANNEL_PREVIEW,
+    CHANNEL_SCENARIO,
+)
+SANDBOX_CHANNEL_TYPES = frozenset({CHANNEL_PREVIEW, CHANNEL_SCENARIO})
 
-_CHANNEL_TYPE_SQL = "type IN ('web','messenger','instagram','zalo','tiktok')"
+_CHANNEL_TYPE_SQL = (
+    "type IN ('web','messenger','instagram','zalo','tiktok','preview','scenario')"
+)
 
 
 class Workspace(Base, TimestampMixin):
