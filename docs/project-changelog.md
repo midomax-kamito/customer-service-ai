@@ -10,10 +10,10 @@ Quy ước tài liệu: kế hoạch chi tiết nằm ở `plans/`, quy ước c
 
 ## [Unreleased]
 
-### Phase 04 Track B — Admin mở rộng (đang làm, 2026-08-21)
+### Phase 04 Track B — Admin mở rộng (xong, 2026-08-21)
 
-Backend xong, frontend chưa. Bàn giao chi tiết:
-`plans/reports/handoff-260821-1404-phase-04b-continuation.md`.
+Báo cáo: `plans/reports/phase-04b-260821-1411-user-api-and-admin-pages.md`.
+Bàn giao giữa chừng (lịch sử): `plans/reports/handoff-260821-1404-phase-04b-continuation.md`.
 
 #### Added
 
@@ -27,6 +27,19 @@ Backend xong, frontend chưa. Bàn giao chi tiết:
   tính ở server theo `orders.pending_payment_alert_hours`, lọc riêng callback
   `unmatched`/`partial`, đẩy lại Haravan.
 - 26 test mới (`test_conversation_router.py`, `test_reconciliation_router.py`).
+- **API Người dùng** (`src/admin_api/user_router.py`, chỉ `admin`): list có tìm kiếm,
+  tạo, sửa vai trò / trạng thái, đặt lại mật khẩu. Không có endpoint xoá — tài khoản
+  chỉ bị khoá, vì `message.rated_by` và nhật ký còn trỏ tới.
+- **Tự đổi mật khẩu** (`POST /api/admin/auth/change-password`, mọi vai trò): bắt buộc
+  nhập mật khẩu hiện tại, và giữ lại đúng phiên đang thao tác.
+- **`limits.admin_password_min_length`** (mặc định 10): độ dài mật khẩu tối thiểu là
+  cấu hình, không phải hằng số trong code.
+- **`/api/admin/auth/me` trả thêm `timezone`**: SPA lấy một lần lúc khởi động, mọi màn
+  hình định dạng thời gian theo cùng một múi giờ (M23) thay vì rơi về giờ máy người xem.
+- **Sáu trang admin**: Hội thoại (transcript + 👍/👎 + chuyển người thật), Đơn hàng
+  (chi tiết + đẩy lại Haravan), Đối soát (lọc chưa khớp / thiếu tiền + ghi nhận thanh
+  toán tay theo H9), Sản phẩm (bảng + nhật ký đồng bộ), Kênh, Người dùng.
+- 16 test mới (`test_user_router.py`, `test_password_change.py`).
 
 #### Changed
 
@@ -44,6 +57,18 @@ Backend xong, frontend chưa. Bàn giao chi tiết:
   và không bao giờ nằm trong list response.
 - Đẩy lại Haravan chỉ nhận `failed`/`pending`; đẩy lại đơn đã `pushed` sẽ nhân đôi đơn
   bên phía shop.
+- Không thể tự hạ quyền hoặc tự khoá tài khoản của chính mình, và không thể hạ quyền
+  hay khoá quản trị viên hoạt động **cuối cùng** — hai lối duy nhất dẫn tới một workspace
+  không còn ai vào được phần quản trị.
+- Đổi vai trò, khoá tài khoản hay đổi mật khẩu đều thu hồi phiên đăng nhập của người đó
+  ngay trong cùng transaction; một tab đang mở không giữ được quyền vừa bị lấy đi.
+
+#### Fixed
+
+- **DB dev còn nợ migration 0004.** Chỉ lộ ra khi mở transcript trên trình duyệt thật:
+  `column message.rating does not exist` → 500. Bộ test tự chạy alembic trên DB test nên
+  hoàn toàn không thấy. Đã `alembic migrate` DB dev lên `0004`. Bài học: sau khi thêm
+  migration phải nâng cả DB dev, không chỉ dựa vào test xanh.
 
 ---
 
