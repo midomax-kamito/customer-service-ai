@@ -7,11 +7,11 @@ more than one section.
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from src.config.channel_sections import ChannelsConfig, HandoffConfig
 from src.config.sections import (
     BudgetConfig,
     EmbeddingConfig,
     GeneralConfig,
-    HandoffConfig,
     LimitsConfig,
     LlmConfig,
     OrdersConfig,
@@ -39,6 +39,7 @@ class AgentConfig(BaseModel):
     orders: OrdersConfig = Field(default_factory=OrdersConfig)
     payment: PaymentConfig = Field(default_factory=PaymentConfig)
     handoff: HandoffConfig = Field(default_factory=HandoffConfig)
+    channels: ChannelsConfig = Field(default_factory=ChannelsConfig)
     sync: SyncConfig = Field(default_factory=SyncConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)

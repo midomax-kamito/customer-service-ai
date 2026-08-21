@@ -215,7 +215,19 @@ def build_default_config() -> AgentConfig:
                 "handoff_keywords": HANDOFF_KEYWORDS,
                 "smalltalk_templates": SMALLTALK_TEMPLATES,
             },
-            "handoff": {"enabled": True, "notify_targets": [], "web_widget_ask_phone": True},
+            "handoff": {
+                "enabled": True,
+                # Empty on purpose. A chat id is per-installation, and seeding a
+                # fake one would make `notify_result` report success into a void.
+                # The Channels screen is where an operator adds the real target.
+                "notify_targets": [],
+                "web_widget_ask_phone": True,
+            },
+            # Everything in `channels` is a schema default already verified
+            # against Meta's live docs on 2026-08-21; repeating the values here
+            # would be a second place to keep in sync. The seed only names the
+            # section so a published payload carries it explicitly.
+            "channels": {},
         }
     )
 

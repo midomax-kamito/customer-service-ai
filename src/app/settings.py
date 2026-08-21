@@ -32,6 +32,13 @@ class Settings(BaseSettings):
     meta_app_secret: str = ""
     meta_verify_token: str = ""
 
+    # Handoff notifications. WHO gets told is config (`handoff.notify_targets`
+    # holds the chat ids); the bot credential is a secret and stays here. An
+    # empty token makes the Telegram notifier report "not configured" rather
+    # than pretending it delivered.
+    telegram_bot_token: str = ""
+    telegram_api_base: str = "https://api.telegram.org"
+
     # Haravan. The base URL is infrastructure (it differs per environment), the
     # token is a secret; neither is a business value, so both stay here rather
     # than in the config engine.

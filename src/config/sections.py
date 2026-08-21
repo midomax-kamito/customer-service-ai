@@ -1,7 +1,8 @@
 """The section models of `AgentConfig`, one class per config area.
 
 Split out of `schemas.py` to keep both modules under the 200-line ceiling; the
-root model and its cross-section rules live there.
+root model and its cross-section rules live there. The channel and handoff
+sections live in `channel_sections.py` for the same reason.
 
 Hard project rule: if the code needs a number, a threshold, a model id, a price
 or a piece of prompt text, it is a field in one of these classes. Nothing
@@ -14,18 +15,16 @@ readable by every admin user and is dumped into audit diffs.
 
 import logging
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
+
+# Re-exported so existing imports of `SectionModel` from this module keep working.
+from src.config.section_base import SectionModel
 
 logger = logging.getLogger(__name__)
 
 # Verified 2026-08-21 against qr.sepay.vn/img — the only two templates it honours.
 QR_TEMPLATES = frozenset({"compact", "qronly"})
 DEFAULT_QR_TEMPLATE = "compact"
-
-
-class SectionModel(BaseModel):
-    # Reject unknown keys so a typo in a draft fails at publish, not at runtime.
-    model_config = ConfigDict(extra="forbid")
 
 
 class GeneralConfig(SectionModel):
@@ -221,14 +220,6 @@ class PaymentConfig(SectionModel):
         return DEFAULT_QR_TEMPLATE
 
 
-class HandoffConfig(SectionModel):
-    enabled: bool = True
-    # M21: Messenger takeover fields land in the Phase 05 migration, after the
-    # Conversation Routing behaviour is verified against the live API.
-    notify_targets: list[str] = Field(default_factory=list)
-    web_widget_ask_phone: bool = True
-
-
 class SyncConfig(SectionModel):
     haravan_cron: str = "*/15 * * * *"
     # Verified 2026-08-20 against the live store: the API silently clamps `limit`
@@ -276,6 +267,13 @@ class LimitsConfig(SectionModel):
     rate_limit_public_per_minute: int = Field(60, ge=1, le=10000)
     rate_limit_admin_per_minute: int = Field(300, ge=1, le=10000)
     rate_limit_login_per_minute: int = Field(5, ge=1, le=100)
+    # Provider webhooks (Meta, SePay, Haravan) deliver from a small pool of IPs,
+    # so the public per-IP bucket is exactly the wrong shape for them: a busy
+    # Page or a retry storm blows through 60/min and every 429 is a FAILED
+    # DELIVERY. An hour of those and Meta unsubscribes the endpoint, taking the
+    # shop's Messenger offline. These requests are already authenticated by HMAC,
+    # so the limit here is a flood ceiling, not an access control.
+    rate_limit_webhook_per_minute: int = Field(6000, ge=1, le=100000)
     max_message_chars: int = Field(2000, ge=50, le=20000)
     # Origins allowed to embed the web widget. EMPTY MEANS SAME-ORIGIN ONLY,
     # which is the safe default: the deployment in `docker/Caddyfile` serves the
