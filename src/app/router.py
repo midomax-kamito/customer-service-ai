@@ -2,6 +2,8 @@
 
 from fastapi import APIRouter, Response, status
 
+from src.admin_api.channel_ops_router import router as channel_ops_router
+from src.admin_api.conversation_resume_router import router as conversation_resume_router
 from src.admin_api.conversation_router import router as conversation_router
 from src.admin_api.dashboard_router import router as dashboard_router
 from src.admin_api.preview_router import router as preview_router
@@ -11,6 +13,7 @@ from src.agent.router import router as agent_router
 from src.auth.router import router as auth_router
 from src.catalog.kb_router import router as kb_router
 from src.catalog.router import router as catalog_router
+from src.channels.meta.webhook_router import router as meta_webhook_router
 from src.channels.router import router as channels_router
 from src.channels.web.widget_router import router as widget_router
 from src.config.router import router as config_router
@@ -19,7 +22,6 @@ from src.core.redis_client import check_redis
 from src.orders.router import router as orders_router
 from src.payments.router import router as payments_router
 from src.webhooks.haravan_router import router as haravan_webhook_router
-from src.webhooks.meta_stub_router import router as meta_webhook_router
 
 api_router = APIRouter()
 
@@ -31,6 +33,8 @@ api_router.include_router(kb_router)
 api_router.include_router(agent_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(conversation_router)
+api_router.include_router(conversation_resume_router)
+api_router.include_router(channel_ops_router)
 api_router.include_router(preview_router)
 api_router.include_router(reconciliation_router)
 api_router.include_router(user_router)
