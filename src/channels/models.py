@@ -6,16 +6,19 @@ with `key_version` recording which key ring position produced the blob so that
 rotation can find the stragglers.
 """
 
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    DateTime,
     Integer,
     LargeBinary,
     SmallInteger,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -87,3 +90,15 @@ class Channel(Base, TimestampMixin, WorkspaceMixin):
     settings_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Per-channel override of budget.daily_token_budget_default; NULL = use config.
     daily_token_budget_override: Mapped[int | None] = mapped_column(Integer)
+
+    # Phase 05 operational state. All three exist so an operator can see a
+    # channel going bad BEFORE customers do: a page token that expires silently
+    # is the single most likely way this integration dies in production.
+    webhook_subscribed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Last provider error. Written when the Send API rejects us, cleared by a
+    # successful connection check. Passed through `send_errors.scrub_token`
+    # first: this column is rendered in the admin UI, and the Graph API keeps
+    # the page token in the query string of every URL.
+    last_error: Mapped[str | None] = mapped_column(Text)
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

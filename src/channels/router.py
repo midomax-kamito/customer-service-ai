@@ -5,6 +5,7 @@ Setting credentials requires `admin`: a page access token is money-adjacent
 protected config paths in C4.
 """
 
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
@@ -19,9 +20,11 @@ from src.channels.schemas import (
     ChannelPage,
     ChannelUpdate,
 )
+from src.config.resolver import get_config_or_default
 from src.core.crypto import decrypt, encrypt, mask_secret
 from src.core.errors import ConflictError, NotFoundError
 from src.core.pagination import PageParams, apply_sort, page_params, paginate
+from src.core.time_utils import utc_now
 
 router = APIRouter(prefix="/api/admin/channels", tags=["channels"])
 
@@ -30,9 +33,10 @@ PageDep = Annotated[PageParams, Depends(page_params)]
 DEFAULT_WORKSPACE_ID = 1
 
 
-def _to_out(channel: Channel) -> ChannelOut:
+def _to_out(channel: Channel, warning_days: int = 0) -> ChannelOut:
     """Never leak the secret: report presence and a masked tail only."""
     out = ChannelOut.model_validate(channel)
+    out.token_expiring_soon = _expiring_soon(channel.token_expires_at, warning_days)
     out.has_credentials = channel.credentials_encrypted is not None
     if out.has_credentials:
         try:
@@ -42,6 +46,19 @@ def _to_out(channel: Channel) -> ChannelOut:
             # not a reason to fail the whole listing.
             out.credentials_hint = "(không giải mã được)"
     return out
+
+
+def _expiring_soon(expires_at, warning_days: int) -> bool:
+    """A page token that lapses silently is the likeliest way this integration
+    dies in production, so the screen has to say so before it happens."""
+    if expires_at is None or warning_days <= 0:
+        return False
+    return expires_at - utc_now() <= timedelta(days=warning_days)
+
+
+async def _warning_days(session) -> int:
+    config = await get_config_or_default(session, DEFAULT_WORKSPACE_ID)
+    return config.channels.token_expiry_warning_days
 
 
 async def _get_channel(session, channel_id: int) -> Channel:
@@ -60,14 +77,15 @@ async def list_channels(session: SessionDep, params: PageDep, _: RequireEditor) 
         stmt, Channel, params.sort, allowed={"id", "name", "type", "created_at"}, default="id"
     )
     rows, total = await paginate(session, stmt, params)
+    days = await _warning_days(session)
     return ChannelPage(
-        items=[_to_out(r) for r in rows], total=total, page=params.page, size=params.size
+        items=[_to_out(r, days) for r in rows], total=total, page=params.page, size=params.size
     )
 
 
 @router.get("/{channel_id}", response_model=ChannelOut)
 async def read_channel(channel_id: int, session: SessionDep, _: RequireEditor) -> ChannelOut:
-    return _to_out(await _get_channel(session, channel_id))
+    return _to_out(await _get_channel(session, channel_id), await _warning_days(session))
 
 
 @router.post("", response_model=ChannelOut, status_code=status.HTTP_201_CREATED)
@@ -81,7 +99,7 @@ async def create_channel(body: ChannelCreate, session: SessionDep, _: RequireAdm
     channel = Channel(workspace_id=DEFAULT_WORKSPACE_ID, **body.model_dump())
     session.add(channel)
     await session.flush()
-    return _to_out(channel)
+    return _to_out(channel, await _warning_days(session))
 
 
 @router.put("/{channel_id}", response_model=ChannelOut)
@@ -92,7 +110,7 @@ async def update_channel(
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(channel, field, value)
     await session.flush()
-    return _to_out(channel)
+    return _to_out(channel, await _warning_days(session))
 
 
 @router.put("/{channel_id}/credentials", response_model=ChannelOut)
@@ -102,4 +120,4 @@ async def set_credentials(
     channel = await _get_channel(session, channel_id)
     channel.credentials_encrypted, channel.key_version = encrypt(body.credentials)
     await session.flush()
-    return _to_out(channel)
+    return _to_out(channel, await _warning_days(session))

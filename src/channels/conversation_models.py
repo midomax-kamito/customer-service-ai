@@ -168,3 +168,13 @@ class InboundEvent(Base):
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
     )
     payload_hash: Mapped[str | None] = mapped_column(String(64))
+    # H10: the dedup row and the `message` it produced are written in ONE
+    # transaction, so this is never NULL for an event that was accepted. A NULL
+    # here therefore means the ingest died half-way and the provider's retry was
+    # swallowed by the unique constraint — which is exactly what the
+    # `retry_unanswered` sweep looks for. SET NULL rather than CASCADE: losing
+    # the message must not erase the record that the event was seen, or the
+    # provider's next retry would be processed a second time.
+    message_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("message.id", ondelete="SET NULL"), index=True
+    )

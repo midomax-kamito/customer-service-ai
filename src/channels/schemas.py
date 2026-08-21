@@ -24,6 +24,17 @@ class ChannelOut(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    # Phase 05 operational state. Surfaced so the Channels screen can warn about
+    # an expiring token BEFORE a customer discovers it, rather than after.
+    webhook_subscribed_at: datetime | None = None
+    token_expires_at: datetime | None = None
+    last_error: str | None = None
+    last_error_at: datetime | None = None
+    # Whether `token_expires_at` is inside `channels.token_expiry_warning_days`.
+    # Computed here rather than in the browser so the threshold stays a config
+    # value the shop owns, not a constant baked into a JS bundle.
+    token_expiring_soon: bool = False
+
     # Populated by the router, not mapped from the ORM object.
     has_credentials: bool = False
     credentials_hint: str = ""
@@ -47,6 +58,10 @@ class ChannelCreate(BaseModel):
 
 class ChannelUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=200)
+    # Set by hand from the Channels screen: Meta reports a page token's lifetime
+    # at issue time and never again, so the expiry has to be recorded by whoever
+    # pasted the token in.
+    token_expires_at: datetime | None = None
     external_id: str | None = Field(None, max_length=120)
     is_enabled: bool | None = None
     settings_json: dict[str, Any] | None = None
