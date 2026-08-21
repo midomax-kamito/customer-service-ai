@@ -277,3 +277,39 @@ class LimitsConfig(SectionModel):
     rate_limit_admin_per_minute: int = Field(300, ge=1, le=10000)
     rate_limit_login_per_minute: int = Field(5, ge=1, le=100)
     max_message_chars: int = Field(2000, ge=50, le=20000)
+    # Origins allowed to embed the web widget. EMPTY MEANS SAME-ORIGIN ONLY,
+    # which is the safe default: the deployment in `docker/Caddyfile` serves the
+    # widget and the API from one host, so a fresh install needs no entry here
+    # and an accidental empty list never becomes "allow the whole internet".
+    widget_allowed_origins: list[str] = Field(default_factory=list)
+    # How long a signed widget session stays valid. Short enough that a stolen
+    # token expires, long enough that a customer who wanders off keeps their
+    # chat; the widget silently asks for a new session when this lapses.
+    widget_session_ttl_minutes: int = Field(720, ge=5, le=43200)
+    # Per-IP throttles on the public widget surface. Chat is the expensive one
+    # (it spends LLM tokens), session creation is cheap but is what an attacker
+    # would loop on to mint conversations.
+    widget_chat_per_minute: int = Field(12, ge=1, le=600)
+    widget_session_per_minute: int = Field(10, ge=1, le=600)
+    # How many past turns the server hands back when a returning customer
+    # reopens the widget. The client never supplies history — this is the ONLY
+    # source of it.
+    widget_history_turns: int = Field(20, ge=0, le=200)
+    # C2 housekeeping: preview conversations are deleted after this many days so
+    # they cannot pile up behind the dashboard's sandbox filter.
+    preview_retention_days: int = Field(7, ge=1, le=365)
+    # Knowledge base upload ceilings. A document is stored as text, so these are
+    # about keeping one paste from blowing up the embedding bill.
+    kb_max_upload_bytes: int = Field(1_000_000, ge=1000, le=50_000_000)
+    kb_max_document_chars: int = Field(200_000, ge=500, le=5_000_000)
+
+    @field_validator("widget_allowed_origins", mode="after")
+    @classmethod
+    def _normalise_origins(cls, value: list[str]) -> list[str]:
+        """Origins compare exactly against the browser `Origin` header.
+
+        Trailing slashes and mixed case are the two ways an operator types an
+        origin that then silently never matches, so they are normalised here
+        rather than debugged later.
+        """
+        return [origin.strip().rstrip("/").lower() for origin in value if origin.strip()]
