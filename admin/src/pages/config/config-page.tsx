@@ -25,6 +25,7 @@ import {
   useConfigMutations,
   useConfigVersion,
   useConfigVersions,
+  useDraftEditor,
   useVersionSelection,
 } from "./use-config-draft";
 import { VersionHistory } from "./version-history";
@@ -38,28 +39,19 @@ export function ConfigPage() {
   const diff = useConfigDiff(published?.id ?? null, draft?.id ?? null);
   const { saveDraft, createDraft, publish, rollback } = useConfigMutations();
 
-  // Local edits live here until Save; the server payload is the baseline.
-  const [edited, setEdited] = useState<Record<string, unknown> | null>(null);
+  const { payload, dirty, updateField, replacePayload, adopt } = useDraftEditor(version.data);
   const [rawMode, setRawMode] = useState(false);
   const [confirming, setConfirming] = useState<"publish" | "rollback" | null>(null);
 
-  const payload = edited ?? version.data?.payload ?? null;
   const isDraft = version.data?.status === DRAFT;
-  const dirty = edited !== null;
 
   const errors = saveDraft.error instanceof ApiError ? saveDraft.error.details : [];
   const failure = [saveDraft.error, publish.error, rollback.error, createDraft.error].find(Boolean);
 
-  function updateField(section: string, field: string, value: unknown) {
-    const base = payload ?? {};
-    const sectionValues = { ...(base[section] as Record<string, unknown>), [field]: value };
-    setEdited({ ...base, [section]: sectionValues });
-  }
-
   async function save() {
     if (!version.data || !payload) return;
-    await saveDraft.mutateAsync({ id: version.data.id, payload });
-    setEdited(null);
+    // The server's own copy, so the form cannot disagree with what was stored.
+    adopt((await saveDraft.mutateAsync({ id: version.data.id, payload })).payload);
   }
 
   const riskyCount = diff.data?.protected_paths.length ?? 0;
@@ -141,7 +133,7 @@ export function ConfigPage() {
               defaultValue={JSON.stringify(payload, null, 2)}
               onBlur={(event) => {
                 try {
-                  setEdited(JSON.parse(event.target.value));
+                  replacePayload(JSON.parse(event.target.value));
                 } catch {
                   /* invalid JSON: keep the last good payload */
                 }
@@ -157,10 +149,7 @@ export function ConfigPage() {
         data={versions.data}
         page={page}
         onPageChange={setPage}
-        onSelect={(versionId) => {
-          setSelectedId(versionId);
-          setEdited(null);
-        }}
+        onSelect={setSelectedId}
       />
 
       <ConfigConfirmations

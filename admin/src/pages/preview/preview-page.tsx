@@ -24,6 +24,7 @@ import {
   useConfigMutations,
   useConfigVersion,
   useConfigVersions,
+  useDraftEditor,
   useVersionSelection,
 } from "../config/use-config-draft";
 
@@ -33,7 +34,7 @@ export function PreviewPage() {
   const version = useConfigVersion(activeId);
   const { saveDraft, createDraft } = useConfigMutations();
 
-  const [edited, setEdited] = useState<Record<string, unknown> | null>(null);
+  const { payload, dirty, updateField, adopt } = useDraftEditor(version.data);
   const [conversation, setConversation] = useState<PreviewConversation | null>(null);
 
   const startConversation = useMutation({
@@ -52,22 +53,13 @@ export function PreviewPage() {
     }
   }, [activeId, conversation, startConversation]);
 
-  const payload = edited ?? version.data?.payload ?? null;
   const isDraft = version.data?.status === DRAFT;
-  const dirty = edited !== null;
-
-  function updateField(section: string, field: string, value: unknown) {
-    const base = payload ?? {};
-    setEdited({
-      ...base,
-      [section]: { ...(base[section] as Record<string, unknown>), [field]: value },
-    });
-  }
 
   async function saveAndKeepChatting() {
     if (!version.data || !payload) return;
-    await saveDraft.mutateAsync({ id: version.data.id, payload });
-    setEdited(null);
+    // Adopt what the server confirmed it stored, so the form and the badge
+    // cannot disagree with the draft the next preview turn will read.
+    adopt((await saveDraft.mutateAsync({ id: version.data.id, payload })).payload);
     // The conversation stays: the next message picks up the saved draft, so the
     // effect of an edit is visible in the SAME thread rather than a new one.
   }
