@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trang mẫu nhúng widget</title>
+    <style>
+      /* Deliberately aggressive host styles. If the widget survives this page it
+         will survive a real shop theme: bare-element rules, a global font, and a
+         high z-index banner competing with the launcher. */
+      body {
+        font-family: Georgia, serif;
+        margin: 0;
+        color: #222;
+        background: #faf7f2;
+      }
+      button {
+        background: crimson;
+        color: #fff;
+        border: 4px dashed navy;
+        font-size: 22px;
+      }
+      input {
+        border: 3px solid crimson;
+        font-size: 20px;
+      }
+      div {
+        line-height: 2.4;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 9999;
+        background: #1f2937;
+        color: #fff;
+        padding: 16px 24px;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+      code {
+        background: #eee;
+        padding: 2px 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>Shop Thể Thao ABC — trang mẫu</header>
+    <main>
+      <h1>Trang này dùng để kiểm thử widget</h1>
+      <p>
+        Các quy tắc CSS của trang chủ ở đây được viết thô bạo có chủ đích (đặt style cho
+        <code>button</code>, <code>input</code>, <code>div</code>) để chứng minh widget không bị
+        ảnh hưởng và cũng không làm hỏng trang.
+      </p>
+      <h2>Cách chạy</h2>
+      <ol>
+        <li>Build widget: <code>cd widget &amp;&amp; npm install &amp;&amp; npm run build</code></li>
+        <li>Chạy API: <code>uvicorn src.app.main:app --reload</code></li>
+        <li>Mở <code>http://localhost:8000/widget/demo.html</code></li>
+      </ol>
+      <p>
+        Khi mở qua API thì <code>data-api</code> để trống là đủ — widget tự lấy origin của chính
+        file script. Nhúng vào tên miền khác thì phải thêm origin đó vào
+        <code>limits.widget_allowed_origins</code> trong config rồi publish.
+      </p>
+      <button type="button">Nút của trang chủ (không liên quan widget)</button>
+      <p>Nội dung độn để trang có thể cuộn.</p>
+      <div>Dòng nội dung.</div>
+      <div>Dòng nội dung.</div>
+      <div>Dòng nội dung.</div>
+      <div>Dòng nội dung.</div>
+      <div>Dòng nội dung.</div>
+      <div>Dòng nội dung.</div>
+      <div>Dòng nội dung.</div>
+      <div>Dòng nội dung.</div>
+    </main>
+
+    <script src="./widget.js" data-title="Shop Thể Thao ABC"></script>
+  </body>
+</html>
