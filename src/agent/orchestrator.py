@@ -188,14 +188,22 @@ async def handle_incoming_message(
     text: str,
     *,
     config_version_id: int | None = None,
+    user_message: Message | None = None,
 ) -> AsyncIterator[TurnEvent]:
     """Run one turn, yielding SSE-shaped events as they happen.
 
     The caller is responsible for committing the session; every write here is
     flushed, not committed, so a failure mid-turn rolls the whole turn back.
+
+    `user_message` is for callers that ALREADY wrote the customer's turn. The
+    Meta webhook is one: it persists the message inside the same transaction as
+    the dedup row (H10) and hands the row here, because recording it a second
+    time would show the model the same question twice and put a duplicate in the
+    transcript.
     """
     outcome = TurnOutcome()
-    user_message = await record_user_message(session, conversation, text)
+    if user_message is None:
+        user_message = await record_user_message(session, conversation, text)
 
     try:
         async with conversation_lock(conversation.id, config):
