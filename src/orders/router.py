@@ -1,4 +1,4 @@
-"""Order endpoints: one public lookup, the rest admin-only.
+"""The public order lookup.
 
 There is deliberately NO endpoint that lists orders by phone number, and no way
 for the public route to tell "wrong code" apart from "wrong phone". Both are the
@@ -8,6 +8,10 @@ M16 — the public route is rate limited **fail-closed**: when Redis is
 unreachable, `check_limit(fail_closed=True)` falls back to an in-process counter
 rather than waving everyone through. Losing Redis must not become open season on
 guessing order codes.
+
+The admin listing that used to live here moved to `admin_api/reconciliation_router.py`
+in Phase 04 Track B: it predated the shared pagination contract, returned raw
+dicts and had no search or date filter. Two order lists would have drifted.
 """
 
 import logging
@@ -15,7 +19,7 @@ import logging
 from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field
 
-from src.auth.dependencies import RequireEditor, SessionDep
+from src.auth.dependencies import SessionDep
 from src.config.resolver import get_config_or_default
 from src.core import rate_limit
 from src.orders.lookup_service import OrderLookupError, lookup_order
@@ -58,44 +62,3 @@ async def lookup(
 
     await session.commit()
     return {"ok": True, "order": view.__dict__}
-
-
-@router.get("")
-async def list_orders(
-    session: SessionDep,
-    _user: RequireEditor,
-    status_filter: str | None = None,
-    limit: int = 50,
-    offset: int = 0,
-) -> dict:
-    """Admin listing. Behind auth, unlike anything customer-facing."""
-    from sqlalchemy import func, select
-
-    from src.orders.models import Order
-
-    stmt = select(Order).order_by(Order.id.desc())
-    count_stmt = select(func.count()).select_from(Order)
-    if status_filter:
-        stmt = stmt.where(Order.status == status_filter)
-        count_stmt = count_stmt.where(Order.status == status_filter)
-
-    total = await session.scalar(count_stmt) or 0
-    rows = (
-        (await session.execute(stmt.limit(min(limit, 200)).offset(offset))).scalars().all()
-    )
-    return {
-        "total": total,
-        "items": [
-            {
-                "order_code": order.order_code,
-                "status": order.status,
-                "total_amount": order.total_amount,
-                "customer_name": order.customer_name,
-                "customer_phone": order.customer_phone,
-                "is_test": order.is_test,
-                "haravan_push_status": order.haravan_push_status,
-                "created_at": order.created_at.isoformat(),
-            }
-            for order in rows
-        ],
-    }
