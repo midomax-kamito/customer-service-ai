@@ -6,6 +6,11 @@ the worker or scheduler must know about belongs in this list.
 
 from src.worker.tasks import (
     embed_products,  # noqa: F401
+    expire_orders,  # noqa: F401
+    expire_reservations,  # noqa: F401
     heartbeat,  # noqa: F401
+    notify_handoff,  # noqa: F401
+    push_order_to_haravan,  # noqa: F401
+    reconcile_usage,  # noqa: F401
     sync_catalog,  # noqa: F401
 )
