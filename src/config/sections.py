@@ -12,7 +12,15 @@ Secrets are the deliberate exception and stay in the environment: this payload i
 readable by every admin user and is dumped into audit diffs.
 """
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+import logging
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+logger = logging.getLogger(__name__)
+
+# Verified 2026-08-21 against qr.sepay.vn/img — the only two templates it honours.
+QR_TEMPLATES = frozenset({"compact", "qronly"})
+DEFAULT_QR_TEMPLATE = "compact"
 
 
 class SectionModel(BaseModel):
@@ -114,6 +122,9 @@ class RagConfig(SectionModel):
     kb_chunk_chars: int = Field(1200, ge=200, le=8000)
     kb_chunk_overlap_chars: int = Field(150, ge=0, le=2000)
     kb_max_context_chars: int = Field(3000, ge=200, le=100000)
+    # How many variants `check_stock` may list back. Enough to answer "còn màu
+    # nào" without turning one reply into a catalogue dump.
+    max_variants_in_tool_reply: int = Field(12, ge=1, le=100)
 
     @model_validator(mode="after")
     def _overlap_below_chunk(self) -> "RagConfig":
@@ -130,12 +141,19 @@ class TokenSavingConfig(SectionModel):
     history_window: int = Field(12, ge=2, le=100)
     summary_enabled: bool = True
     summary_trigger_turns: int = Field(20, ge=4, le=200)
+    # Ceiling on the transcript handed to the summary model. Summarising a
+    # summary loses the facts that matter, so the input is capped rather than
+    # the work being split.
+    summary_max_input_chars: int = Field(12_000, ge=1000, le=200_000)
 
 
 class BudgetConfig(SectionModel):
     daily_token_budget_default: int = Field(2_000_000, ge=0)
     # What to do once the budget is spent: keep serving, hand to a human, or stop.
     over_budget_action: str = Field("handoff", pattern="^(continue|handoff|block)$")
+    # C2: preview and scenario conversations spend against their own ceiling, so
+    # a runaway test cannot silence the bot for real customers.
+    sandbox_daily_token_budget: int = Field(200_000, ge=0)
 
 
 class OrdersConfig(SectionModel):
@@ -172,8 +190,35 @@ class PaymentConfig(SectionModel):
     # C5: HMAC-only by default. An API-key mode alone lets a forged callback flip
     # an order to paid, so it is opt-in and admin-gated.
     webhook_auth_mode: str = Field("hmac", pattern="^(hmac|api_key|both)$")
-    qr_template: str = "compact2"
+    # Measured 2026-08-21 against qr.sepay.vn/img: only `compact` (19.2 kB, shows
+    # the account details) and `qronly` (2.3 kB, bare square) are real templates.
+    # Every other value — including the `compact2` this field used to default to —
+    # returns the same 5.2 kB default image, so a typo silently changed the QR the
+    # customer saw.
+    qr_template: str = "compact"
     transfer_content_template: str = "{order_code}"
+
+    @field_validator("qr_template", mode="before")
+    @classmethod
+    def _known_template(cls, value: object) -> str:
+        """Coerce, do not reject.
+
+        A `pattern=` here would be stricter but it would also make every payload
+        published before this discovery UNLOADABLE — including the live one,
+        which carried `compact2`. Config payloads are stored data, so tightening
+        a rule has to keep old rows readable or the app stops booting on deploy.
+
+        Anything unrecognised becomes `compact`: SePay was already ignoring it and
+        serving its own default, so this replaces an invisible fallback with an
+        explicit choice, and the WARNING tells an admin it happened.
+        """
+        text = str(value or "").strip().lower()
+        if text in QR_TEMPLATES:
+            return text
+        logger.warning(
+            "payment_qr_template_unknown", extra={"value": text, "coerced_to": DEFAULT_QR_TEMPLATE}
+        )
+        return DEFAULT_QR_TEMPLATE
 
 
 class HandoffConfig(SectionModel):
