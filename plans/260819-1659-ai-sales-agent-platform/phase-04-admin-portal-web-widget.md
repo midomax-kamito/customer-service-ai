@@ -10,7 +10,7 @@
 ## Overview
 
 - **Priority:** P1
-- **Status:** Track A done (2026-08-21); Track B in-progress — backend xong, frontend chưa. Bàn giao: `plans/reports/handoff-260821-1404-phase-04b-continuation.md`
+- **Status:** Track A done (2026-08-21); **Track B done (2026-08-21)**. Báo cáo Track B: `plans/reports/phase-04b-260821-1411-user-api-and-admin-pages.md` (chi tiết phần còn lại ở `phase-04b-remaining-user-api-and-admin-pages.md`)
 - **Effort:** 40h (~5 ngày công)
 - **Mô tả:** Giao diện vận hành (React + Vite SPA) để cấu hình agent, xem trước ngay bằng chat thật chạy trên bản draft, quản lý kho kiến thức, theo dõi token/chi phí, hội thoại và đơn hàng. Song song: widget chat nhúng được vào website (1 file JS + SSE) — kênh khách thật đầu tiên.
 
@@ -166,10 +166,16 @@ Trang khách  →  widget.js
 > red-team M21 đã dời sang migration P6. Đã thêm ở **migration 0004** ngay lúc bắt đầu dùng
 > thật, đúng tinh thần M21; `corrected_content` vẫn để P6.
 >
-> **Track A hoàn tất 2026-08-21.** Mục 12, 13, 14, 15 thuộc Track B nên còn để
-> trống; mục 20 làm phần test backend (43 test tự động), phần kiểm thử thủ công
-> widget trên trình duyệt thật chưa chạy — xem "Còn treo" trong báo cáo
-> `plans/reports/phase-04a-260821-1014-admin-portal-web-widget.md`.
+> **Track A hoàn tất 2026-08-21.** Mục 20 làm phần test backend (43 test tự động);
+> phần kiểm thử thủ công widget trên trình duyệt thật vẫn chưa chạy — xem "Còn treo"
+> trong báo cáo `plans/reports/phase-04a-260821-1014-admin-portal-web-widget.md`.
+>
+> **Track B hoàn tất 2026-08-21.** Mục 12–15 xong, đã kiểm tay trên Chromium với dữ
+> liệu thật (cả vai trò `editor`). Req 9 chốt tách **hai trang riêng** `/channels` và
+> `/users` thay vì một trang gộp: mỗi file giữ dưới 200 dòng và hai mối quan tâm không
+> trộn vào nhau. Chưa bấm thật được nút đẩy lại Haravan và ghi nhận thanh toán tay —
+> DB dev không có đơn `failed`/`pending` nào và không có giao dịch nào; hai nút đó mới
+> chỉ verify ở tầng API bằng test tự động.
 
 ## Todo List
 
@@ -184,10 +190,10 @@ Trang khách  →  widget.js
 - [x] 9. `chat-panel` + `sse-client` (event token/tool/done/error)
 - [x] 10. Trang Preview (config draft + chat song song)
 - [x] 11. KB router + trang Knowledge base (upload, re-embed, ước tính chi phí)
-- [ ] 12. Trang Catalog + sync log + nút sync ngay
-- [~] 13. API Hội thoại xong (list/detail/rating/handoff tay + 13 test); **trang React chưa làm**
-- [~] 14. API Đơn hàng + Đối soát xong (H9: cờ quá hạn, lọc unmatched/partial, đẩy lại Haravan, raw_payload chỉ admin + 13 test); **trang React chưa làm**
-- [ ] 15. Trang Kênh + Người dùng — API kênh đã có từ P1; **API user chưa viết**, trang chưa làm
+- [x] 12. Trang Catalog + sync log + nút sync ngay
+- [x] 13. API Hội thoại + trang React (transcript, 👍/👎 kèm ghi chú, chuyển tay)
+- [x] 14. API + trang Đơn hàng và Đối soát (H9: cờ quá hạn, lọc unmatched/partial, đẩy lại Haravan, ghi nhận thanh toán tay, raw_payload chỉ admin)
+- [x] 15. Trang Kênh + trang Người dùng (tách riêng); API user mới viết ở `src/admin_api/user_router.py`, chỉ `admin`
 - [x] 16. Widget backend: session token HMAC + 4 endpoint + rate limit
 - [x] 17. Widget frontend 1 file IIFE (chat, QR, form SĐT)
 - [x] 18. CORS theo config + rà bảo mật bề mặt public
