@@ -7,6 +7,11 @@ export type CurrentUser = {
   email: string;
   full_name: string | null;
   role: Role;
+  is_active: boolean;
+  last_login_at: string | null;
+  /** Workspace display timezone (M23). Every screen formats times with this,
+   * never with the viewer's browser zone. */
+  timezone: string;
 };
 
 export type Page<T> = { items: T[]; total: number; page: number; size: number };
@@ -98,3 +103,8 @@ export type PreviewConversation = {
   channel_id: number;
   config_version_id: number | null;
 };
+
+// Operational screens (conversations, orders, payments, catalog, channels,
+// users) live in their own module for file size; re-exported so callers keep
+// importing everything from `lib/types`.
+export type * from "./types-operations";

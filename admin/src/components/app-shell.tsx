@@ -20,9 +20,15 @@ type NavItem = { to: string; label: string; adminOnly?: boolean };
 // Paths are relative to the router basename (`/admin`), never absolute URLs.
 const NAV: NavItem[] = [
   { to: "/", label: "Tổng quan" },
+  { to: "/conversations", label: "Hội thoại" },
+  { to: "/orders", label: "Đơn hàng" },
+  { to: "/payments", label: "Đối soát" },
+  { to: "/catalog", label: "Sản phẩm" },
+  { to: "/knowledge-base", label: "Kho kiến thức" },
   { to: "/config", label: "Cấu hình" },
   { to: "/preview", label: "Xem trước" },
-  { to: "/knowledge-base", label: "Kho kiến thức" },
+  { to: "/channels", label: "Kênh" },
+  { to: "/users", label: "Người dùng", adminOnly: true },
 ];
 
 export function AppShell() {
@@ -44,6 +50,10 @@ export function AppShell() {
     return <div className="p-8 text-slate-500">Đang tải…</div>;
   }
 
+  // Hiding an admin-only item is a courtesy, not a control — `RequireAdmin` in
+  // Python is what actually refuses the request.
+  const visibleNav = NAV.filter((item) => !item.adminOnly || user?.role === "admin");
+
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
       <aside className="hidden w-56 shrink-0 border-r border-slate-200 bg-white p-4 md:block">
@@ -51,7 +61,7 @@ export function AppShell() {
           AI Sales Agent
         </div>
         <nav className="space-y-1">
-          {NAV.filter((item) => !item.adminOnly || user?.role === "admin").map((item) => (
+          {visibleNav.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -71,7 +81,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3">
           <div className="flex gap-3 md:hidden">
-            {NAV.map((item) => (
+            {visibleNav.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.to === "/"} className="text-sm">
                 {item.label}
               </NavLink>

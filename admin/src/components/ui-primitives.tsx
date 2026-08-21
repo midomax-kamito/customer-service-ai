@@ -77,11 +77,19 @@ export function Banner({ tone, children }: { tone: "error" | "warning" | "info";
   return <div className={`rounded-md border px-3 py-2 text-sm ${tones[tone]}`}>{children}</div>;
 }
 
-export function Badge({ children, tone = "slate" }: { children: ReactNode; tone?: "slate" | "green" | "amber" }) {
+export function Badge({
+  children,
+  tone = "slate",
+}: {
+  children: ReactNode;
+  tone?: "slate" | "green" | "amber" | "rose" | "sky";
+}) {
   const tones = {
     slate: "bg-slate-100 text-slate-700",
     green: "bg-emerald-100 text-emerald-800",
     amber: "bg-amber-100 text-amber-800",
+    rose: "bg-rose-100 text-rose-800",
+    sky: "bg-sky-100 text-sky-800",
   } as const;
   return <span className={`rounded px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>{children}</span>;
 }
