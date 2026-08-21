@@ -83,6 +83,19 @@ services:
       - ./src:/app/src
     command: ["taskiq", "scheduler", "src.worker.scheduler:scheduler"]
 
+  # One-shot build of the admin SPA and the widget bundle. It exits as soon as
+  # the artefacts land on `frontend_assets`, which is what Caddy serves in
+  # production. In development the SPA usually runs from `npm run dev` instead,
+  # so this service is opt-in:  docker compose --profile frontend up frontend
+  frontend:
+    profiles: ["frontend"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    volumes:
+      - frontend_assets:/out
+
 volumes:
   db_data:
   redis_data:
+  frontend_assets:

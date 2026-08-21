@@ -1,16 +1,57 @@
 # Production reverse proxy. Caddy obtains and renews TLS certificates
 # automatically; set SITE_ADDRESS to the public hostname.
 {$SITE_ADDRESS} {
-	encode zstd gzip
+	# Compression is ON for ordinary responses and OFF for the streaming ones.
+	#
+	# This is not a tuning choice. gzip buffers before it emits, and buffering a
+	# server-sent-event stream holds every token until the connection closes —
+	# the customer watches a spinner and then gets the whole reply at once, which
+	# is indistinguishable from the feature being broken. The two matcher blocks
+	# below are what keeps `encode` away from those paths.
+	# (researcher-01 §5: sse-starlette must not sit behind gzip.)
+	@stream path /api/widget/chat /api/internal/chat
+	@compressible not path /api/widget/chat /api/internal/chat
+	encode @compressible zstd gzip
 
-	# Widget assets and API share one origin so the widget needs no CORS.
-	reverse_proxy api:8000
+	# Streaming routes: no compression, no response buffering.
+	handle @stream {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	# Built SPA. `try_files` sends unknown paths to index.html so a deep link
+	# like /admin/config survives a refresh — the router resolves it client side.
+	handle_path /admin/* {
+		root * /srv/admin
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Widget bundle and its demo page. Long cache with a hashed filename is not
+	# available here (the widget is deliberately a stable URL a shop pastes into
+	# their template), so the cache window is short enough that a fix ships the
+	# same day.
+	handle_path /widget/* {
+		root * /srv/widget
+		header Cache-Control "public, max-age=3600"
+		file_server
+	}
+
+	# Everything else — the API.
+	handle {
+		reverse_proxy api:8000
+	}
 
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
+
+	# The admin must never be framed. The widget deliberately gets no such header:
+	# it is a script a shop embeds in their own page, which is the whole point.
+	header /admin/* X-Frame-Options "DENY"
 
 	log {
 		output stdout

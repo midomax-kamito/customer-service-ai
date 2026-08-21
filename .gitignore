@@ -33,3 +33,13 @@ docker/data/
 caddy_data/
 caddy_config/
 *.log
+
+# Frontend (admin SPA + web widget)
+node_modules/
+admin/dist/
+widget/dist/
+.playwright-mcp/
+
+# Compiled bundles are produced by docker/Dockerfile.frontend in deployment and
+# by `npm run` locally. Committing them would put a 400 kB artefact in every
+# diff and make the repo the source of truth for something a toolchain produces.

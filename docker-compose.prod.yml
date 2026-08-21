@@ -24,6 +24,12 @@ services:
     restart: unless-stopped
     volumes: !reset []
 
+  # In production the build always runs: `docker compose up` must produce a
+  # working UI without anyone remembering a profile flag.
+  frontend:
+    profiles: !reset []
+    restart: "no"
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -34,10 +40,16 @@ services:
       - "443:443"
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - frontend_assets:/srv:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - api
+      api:
+        condition: service_started
+      # Not `service_healthy`: the build container exits on purpose once the
+      # assets are copied, so Caddy waits for it to COMPLETE.
+      frontend:
+        condition: service_completed_successfully
 
 volumes:
   caddy_data:

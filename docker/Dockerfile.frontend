@@ -1,0 +1,34 @@
+# Builds the admin SPA and the widget bundle, then hands them to a tiny image
+# whose only job is to hold the artefacts for Caddy to serve from a volume.
+#
+# Two separate npm projects on purpose: the admin may pull React and a query
+# cache, the widget may not. Keeping the installs apart is what stops a stray
+# `import` from putting 100 kB of framework into a bundle that a shop's homepage
+# has to download.
+
+FROM node:22-alpine AS build
+WORKDIR /build
+
+# Manifests first so a source edit does not reinstall node_modules.
+COPY admin/package.json admin/package-lock.json* ./admin/
+RUN cd admin && npm ci --no-audit --no-fund
+
+COPY widget/package.json widget/package-lock.json* ./widget/
+RUN cd widget && npm ci --no-audit --no-fund
+
+COPY admin ./admin
+COPY widget ./widget
+
+RUN cd admin && npm run build
+RUN cd widget && npm run build
+
+# The runtime image carries the built files and nothing else; an entrypoint copy
+# puts them on the shared volume Caddy reads.
+FROM alpine:3.20
+WORKDIR /srv
+COPY --from=build /build/admin/dist ./admin
+COPY --from=build /build/widget/dist ./widget
+
+# `frontend_assets` is the named volume in docker-compose; the container exits
+# once the copy is done, which is why compose treats it as a one-shot service.
+CMD ["sh", "-c", "mkdir -p /out/admin /out/widget && cp -r /srv/admin/. /out/admin/ && cp -r /srv/widget/. /out/widget/ && echo 'frontend assets published'"]
