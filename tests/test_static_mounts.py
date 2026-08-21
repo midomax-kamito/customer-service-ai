@@ -49,6 +49,19 @@ async def test_deep_links_fall_back_to_the_spa(client):
 
 
 @admin_built
+async def test_a_missing_asset_stays_a_404(client):
+    """A stale browser must fail honestly, not receive HTML where a script goes.
+
+    After a redeploy the asset filenames change, and a browser holding the old
+    `index.html` asks for names that no longer exist. Serving `index.html` there
+    produces a strict-MIME console error that hides the real cause; a 404 makes
+    the browser reload instead.
+    """
+    response = await client.get("/admin/assets/index-DEADBEEF.js")
+    assert response.status_code == 404
+
+
+@admin_built
 async def test_the_spa_fallback_does_not_swallow_api_404s(client, seeded):
     response = await client.get("/api/admin/khong-ton-tai")
     assert response.status_code == 404

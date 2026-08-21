@@ -32,8 +32,21 @@ ADMIN_MOUNT = "/admin"
 WIDGET_MOUNT = "/widget"
 
 
+def _looks_like_an_asset(path: str) -> bool:
+    """Does this path name a FILE rather than a client route?
+
+    `/config` is a route; `/assets/index-a1b2c3.js` is a file. The distinction
+    matters after a redeploy: a browser holding a cached `index.html` asks for
+    asset names that no longer exist, and answering those with `index.html`
+    hands back HTML where a script was expected. The console then reports a
+    strict-MIME error, which says nothing about the real problem. A plain 404
+    lets the browser fail honestly and reload.
+    """
+    return "." in path.rsplit("/", 1)[-1]
+
+
 class SpaFiles(StaticFiles):
-    """StaticFiles that answers a missing path with `index.html`.
+    """StaticFiles that answers a missing ROUTE with `index.html`.
 
     With `html=True`, Starlette RAISES a 404 rather than returning one, so
     catching the exception is what actually intercepts a client route — checking
@@ -44,7 +57,7 @@ class SpaFiles(StaticFiles):
         try:
             return await super().get_response(path, scope)
         except StarletteHTTPException as exc:
-            if exc.status_code != 404:
+            if exc.status_code != 404 or _looks_like_an_asset(path):
                 raise
             return FileResponse(Path(str(self.directory)) / "index.html")
 
