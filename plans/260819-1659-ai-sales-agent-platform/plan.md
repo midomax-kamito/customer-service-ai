@@ -42,7 +42,7 @@ Deploy: Docker Compose + Caddy (HTTPS tự động) trên VPS
 | 3 | Lõi agent + đơn hàng + thanh toán | [phase-03-agent-core-orders-payment.md](./phase-03-agent-core-orders-payment.md) | 40h | **done (2026-08-21)** — 4/4 cổng verify PASS; **TTFT < 2s KHÔNG đạt** (đo 10,3s), xử lý ở P4/P7 |
 | 4a | Admin core: config editor+preview, KB, dashboard (loại preview), widget embed | [phase-04-admin-portal-web-widget.md](./phase-04-admin-portal-web-widget.md) (Track A) | 28h | **done (2026-08-21)** — còn kiểm thử thủ công trên trình duyệt thật |
 | 4b | Admin mở rộng: Hội thoại+rating, Đơn hàng, Đối soát, Kênh, User | [phase-04-admin-portal-web-widget.md](./phase-04-admin-portal-web-widget.md) (Track B) · [phase-04b-remaining-user-api-and-admin-pages.md](./phase-04b-remaining-user-api-and-admin-pages.md) | 36h | **done (2026-08-21)** — backend đủ (hội thoại+rating, đơn+đối soát, user), 6 trang React đã lắp và kiểm tay trên trình duyệt. Báo cáo: `reports/phase-04b-260821-1411-user-api-and-admin-pages.md` |
-| 5 | Kênh Facebook/Instagram + bàn giao CSKH | [phase-05-meta-channels-handoff.md](./phase-05-meta-channels-handoff.md) | 24h | pending |
+| 5 | Kênh Facebook/Instagram + bàn giao CSKH | [phase-05-meta-channels-handoff.md](./phase-05-meta-channels-handoff.md) | 24h | ✅ xong phần kỹ thuật (còn E2E dev mode) |
 | 6 | Vòng training + máy chạy kịch bản | [phase-06-training-loop-scenario-runner.md](./phase-06-training-loop-scenario-runner.md) | 24h | pending |
 | 7 | Hardening + deployment | [phase-07-hardening-deployment.md](./phase-07-hardening-deployment.md) | 20h | pending |
 
@@ -111,7 +111,7 @@ Theo brainstorm §11 — nghiệm thu ở P7: config đổi không cần deploy 
 3. **Haravan**: ~~tên topic webhook cho product/inventory~~ **đã thử ở P2 (2026-08-20): API quản lý webhook trả 404 trên tài khoản dev, không lấy được tên topic** — endpoint webhook đã được thiết kế không phụ thuộc tên topic nên không còn chặn; phải khai báo webhook thủ công trong trang quản trị. Còn lại: schema JSON `POST /orders`, hành vi retry — chưa verify (researcher-02 Q2, Q4), P3 phải test trên tài khoản dev trước khi phụ thuộc.
 4. **SePay**: ~~pattern URL QR~~ **ĐÃ VERIFY 2026-08-21** — `https://qr.sepay.vn/img?acc&bank&amount&des&template`, chỉ `compact` và `qronly` là template thật (`compact2` bị bỏ qua âm thầm). **Còn treo:** cách ký HMAC chưa đối chứng bằng webhook thật vì chưa có tài khoản SePay.
 5. **Instagram Conversation Routing** có cần scope mới ngoài `instagram_business_manage_messages` không — chưa rõ (researcher-02 Q5). Verify ở P2 (dev mode), gộp scope vào hồ sơ nộp ở P7.
-6. **Kênh notify CSKH khi handoff** (email / Telegram / Zalo) — chốt ở P5; thiết kế để `handoff.notify_targets` là config list, không fix cứng.
+6. ~~**Kênh notify CSKH khi handoff**~~ — **đã chốt 2026-08-21: Telegram bot.** `handoff.notify_targets` là danh sách `{type, target}` trong config; thêm email/Zalo sau chỉ là thêm một module `Notifier`.
 7. ~~**Haravan scope ghi đơn**~~ **ĐÃ XÁC NHẬN 2026-08-21**: `POST /orders.json` thành công (đơn `#10155`, `#10156`) ⇒ token đã có `com.write_orders`.
 8. **Zalo OA / TikTok**: chỉ chừa adapter, chưa vào roadmap chính thức (brainstorm §12).
 9. ~~**Haravan có sandbox không**~~ **TRẢ LỜI 2026-08-21: KHÔNG CÓ.** Verify đã tạo **đơn thật** `#10155` và `#10156` (850.000đ mỗi đơn) trên shop thật — cần huỷ tay trong admin Haravan. Mọi lần verify ghi dữ liệu về sau phải xin phép trước.

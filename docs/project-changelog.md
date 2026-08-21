@@ -10,6 +10,73 @@ Quy ước tài liệu: kế hoạch chi tiết nằm ở `plans/`, quy ước c
 
 ## [Unreleased]
 
+### Phase 05 — Kênh Messenger/Instagram + bàn giao CSKH (xong, 2026-08-21)
+
+Bot trả lời được trên Facebook Messenger và Instagram DM, dùng một pipeline agent duy nhất (không tách riêng luồng
+kênh), và bàn giao được cho người thật thông qua Telegram. Báo cáo: `plans/reports/phase-05-260821-1528-meta-channels-handoff.md`.
+
+#### Added
+
+- **Channel adapter layer** (`src/channels/`): abstraction chung cho mọi kênh inbound thông qua base contract
+  (`base_adapter.py`), registry mapping `channel.type` → adapter class (`adapter_registry.py`).
+- **Meta adapter** (`src/channels/meta/`): parser xử lý webhook Meta (lọc echo/delivery/read), HMAC verify trên
+  raw body, messaging_window kiểm cửa sổ 24h và tag metadata, adapter chính tích hợp lưu trữ + gọi Send API.
+- **Messenger handoff** (`src/channels/meta/messenger_adapter.py`): `pass_thread_control` sang Page Inbox (app id
+  là config `handoff.messenger_takeover_app_id`).
+- **Instagram handoff hai bậc** (`src/channels/meta/instagram_adapter.py`): (A) `conversation_routing` gọi
+  `pass_thread_control` trên host Instagram — chỉ khi `handoff.instagram_mechanism = "conversation_routing"` và có
+  scope; (B) `notify_only` mặc định — ghi log, không gọi API. Nếu gọi API thất bại, **tự động rớt về bậc B**.
+- **Inbound service** (`src/channels/meta/inbound_service.py`): xử lý MỘT transaction (inbound_event dedup +
+  conversation + message) rồi mới commit và enqueue cho worker. Cột `inbound_event.message_id` (nullable FK) phục vụ
+  orphan sweep.
+- **Webhook router** (`src/channels/meta/webhook_router.py`): cổng POST `/api/webhooks/meta` duy nhất. Webhook
+  **luôn trả 200** kể cả khi lỗi nội bộ (Meta unsubscribe nếu 5xx trong 1 giờ).
+- **Notifier layer** (`src/channels/notify/`): contract chung (`notifier.py`) + Telegram adapter. Config
+  `handoff.notify_targets` là danh sách `{type, target}` để mai mốt thêm `email`/`zalo`.
+- **Migration 0005**: cột `channel` thêm `webhook_subscribed_at`, `token_expires_at`, `last_error`, `last_error_at`;
+  `inbound_event` thêm `message_id` (nullable FK + partial index cho orphan sweep).
+- **Config sections** (`src/config/channel_sections.py`): `channels.*` (api_version, allowed_message_tags,
+  graph_base cho cả Meta và Instagram) + extend `handoff.*` (instagram_mechanism, notify_targets, thêm
+  messenger_takeover_app_id).
+- **Admin endpoints**: `POST /api/admin/channels/{id}/test-connection` (bắn webhook test), `POST
+  /api/admin/channels/{id}/subscribe` (đăng ký webhook), `GET /api/admin/channels/{id}/secondary-receivers` (lấy
+  app id của Page Inbox thật), `POST /api/admin/conversations/{id}/resume` (mở lại hội thoại đã đóng).
+- **Two cron jobs**: `retry_unanswered` (H10 — quét inbound_event chưa link message), `retry_handoff_notify` (H8 —
+  notify có trạng thái, retry 5 phút, bỏ cuộc sau 24h).
+- **60 test mới**: 485/485 pass toàn bộ suite. `ruff check src tests` sạch.
+
+#### Changed
+
+- **Orchestrator hội thoại dùng chung (C3):** `/api/internal/chat` + widget + preview gọi cùng một hàm, đường xử lý
+  Meta → worker chạy orchestrator P3 (không có nhánh riêng theo kênh).
+- **Meta message tag policy:** từ 2026-04-27, `POST_PURCHASE_UPDATE`, `ACCOUNT_UPDATE`, `CONFIRMED_EVENT_UPDATE` đều
+  bị lỗi code 100. Chỉ còn `HUMAN_AGENT` (7 ngày, dành cho người thật soạn tin). `channels.allowed_message_tags`
+  mặc định rỗng → ngoài cửa sổ 24h hệ thống ghi log + chuyển CSKH, không bao giờ gửi. Tính năng nhắc đơn ngoài cửa sổ
+  **ghi nợ** (cần Utility Template / Marketing Messages API, có chi phí riêng).
+
+#### Security
+
+- HMAC verify trên **body thô** (`Request.body()`), so sánh hằng thời gian. Thiếu app secret → từ chối toàn bộ.
+- Sai chữ ký → 403, **không ghi gì** kể cả log payload (chặn log injection).
+- Page token mã hoá (`channel.credentials_encrypted`), không bao giờ đi qua log hay body. URL Telegram cũng không
+  log vì nó chứa bot token.
+- `sender_id` **không** dùng suy quyền — kênh được tìm bằng `recipient_id` (Page nhận tin).
+- Nội dung tin khách không đi vào thông báo Telegram (qua server bên thứ ba, CSKH mở admin để đọc).
+- Ba endpoint admin (`test-connection`, `subscribe`, `secondary-receivers`) đều `RequireAdmin`.
+
+#### Known Issues
+
+- **Bước 18 (E2E dev mode) ghi nợ:** chạy webhook thật với Meta dev mode cần App ID + HTTPS công khai (tunnel/VPS).
+  Code + test mock đã đủ.
+- **App id của Page Inbox (Messenger):** giá trị `263902037430900` lưu truyền rộng rãi nhưng không xác nhận được từ
+  tài liệu chính chủ. Endpoint admin `GET /secondary-receivers` lấy giá trị thật từ Page khi có credentials.
+- **Scope Conversation Routing (Instagram):** chưa xác nhận, tài liệu Meta lỗi. Phải trả lời khi soạn hồ sơ App Review.
+- **Nhắc đơn ngoài cửa sổ 24h:** muốn làm phải qua Utility Template / Marketing Messages API (có chi phí + quy trình
+  duyệt riêng).
+- **Zalo OA / TikTok:** có chỗ cắm adapter, chưa triển khai.
+
+---
+
 ### Phase 04 Track B — Admin mở rộng (xong, 2026-08-21)
 
 Báo cáo: `plans/reports/phase-04b-260821-1411-user-api-and-admin-pages.md`.

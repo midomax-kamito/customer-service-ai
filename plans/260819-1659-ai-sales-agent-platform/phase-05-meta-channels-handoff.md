@@ -9,7 +9,7 @@
 ## Overview
 
 - **Priority:** P1
-- **Status:** pending
+- **Status:** ✅ hoàn thành phần kỹ thuật (2026-08-21) — còn bước 18 (E2E dev mode) chờ Meta app thật
 - **Effort:** 24h (~3 ngày công)
 - **Mô tả:** Cắm Facebook Messenger và Instagram DM vào orchestrator qua lớp channel adapter, xử lý đầy đủ các bẫy của Meta (dedup retry, echo, cửa sổ 24h, HMAC), và hoàn thiện bàn giao CSKH: bot im lặng + gắn nhãn hội thoại + chuyển quyền cho inbox nền tảng + thông báo cho CSKH.
 - **Điều kiện tiên quyết:** Meta app + business verification (P1) + dev mode 25 tester. **Nghiệm thu P5 chạy hoàn toàn ở dev mode** — App Review nộp ở P7 (validate 2026-08-19: dev mode trước, duyệt sau). Duyệt xong mới phục vụ khách thật (cổng launch, không phải cổng kỹ thuật của P5).
@@ -117,24 +117,56 @@ Meta  ──POST /api/webhooks/meta──►  verify HMAC ─► parse entry[] �
 
 ## Todo List
 
-- [ ] 1. Chốt kênh notify CSKH + thiết kế `Notifier` interface
-- [ ] 2. Verify Graph API version, danh sách message tag, scope Conversation Routing
-- [ ] 3. `base_adapter` + `NormalizedMessage`
-- [ ] 4. Verify HMAC trên body thô
-- [ ] 5. Parser cho Messenger + Instagram (lọc echo/delivery/read)
-- [ ] 6. Webhook router (GET challenge + POST ≤5s trả 200)
-- [ ] 7. Dedup qua `inbound_event`
-- [ ] 8. Send API client + xử lý lỗi token/policy
-- [ ] 9. Kiểm cửa sổ 24h + message tag
-- [ ] 10. Messenger adapter (send/typing/handoff/take back)
-- [ ] 11. Instagram adapter (Conversation Routing)
-- [ ] 12. Registry + hoàn thiện `handoff_service` + notifier
-- [ ] 13. Worker xử lý tin đến + retry gửi
-- [ ] 14. Cron quét tin chưa được trả lời
-- [ ] 15. Xử lý loại tin không hỗ trợ bằng template
-- [ ] 16. Admin: kiểm tra kết nối + subscribe + cảnh báo token hết hạn
-- [ ] 17. Xoá webhook stub P1
-- [ ] 18. Kiểm thử thật trên tài khoản tester (Messenger + Instagram)
+- [x] 1. Chốt kênh notify CSKH + thiết kế `Notifier` interface — **Telegram**, chốt 2026-08-21
+- [x] 2. Verify Graph API version, danh sách message tag, scope Conversation Routing — `reports/verify-260821-1528-meta-graph-tags-conversation-routing.md`
+- [x] 3. `base_adapter` + `NormalizedMessage`
+- [x] 4. Verify HMAC trên body thô
+- [x] 5. Parser cho Messenger + Instagram (lọc echo/delivery/read)
+- [x] 6. Webhook router (GET challenge + POST ≤5s trả 200)
+- [x] 7. Dedup qua `inbound_event`
+- [x] 8. Send API client + xử lý lỗi token/policy
+- [x] 9. Kiểm cửa sổ 24h + message tag
+- [x] 10. Messenger adapter (send/typing/handoff/take back)
+- [x] 11. Instagram adapter (2 bậc, chọn bằng `handoff.instagram_mechanism`)
+- [x] 12. Registry + hoàn thiện `handoff_service` + notifier
+- [x] 13. Worker xử lý tin đến + retry gửi
+- [x] 14. Cron quét tin chưa được trả lời (+ cron gửi lại notify — H8)
+- [x] 15. Xử lý loại tin không hỗ trợ bằng template
+- [x] 16. Admin: kiểm tra kết nối + subscribe + xem app nhận hội thoại + cảnh báo token hết hạn
+- [x] 17. Xoá webhook stub P1
+- [ ] 18. Kiểm thử thật trên tài khoản tester (Messenger + Instagram) — **chờ Meta app + HTTPS công khai**, chốt 2026-08-21 là làm code + test mock trước
+
+## Kết quả thực hiện (2026-08-21)
+
+**Test:** 485/485 pass toàn bộ suite (60 test mới cho phase này). `ruff check src tests` sạch.
+Lỗi lint duy nhất còn lại nằm ở `migrations/env.py` — có từ trước phase này, không đụng tới.
+
+### Phát hiện làm lệch plan
+
+**Message tag `POST_PURCHASE_UPDATE` mà plan đề xuất đã chết.** Từ 2026-04-27, cả ba tag
+`CONFIRMED_EVENT_UPDATE` / `ACCOUNT_UPDATE` / `POST_PURCHASE_UPDATE` trả error code 100.
+Chỉ còn `HUMAN_AGENT` (7 ngày) và nó dành cho người thật soạn tin, không phải bot.
+⇒ `channels.allowed_message_tags` mặc định RỖNG: ngoài cửa sổ 24h thì không gửi gì cả,
+chuyển việc cho CSKH. Tính năng nhắc đơn ngoài cửa sổ ghi nợ (cần Utility Template).
+
+### Hai bug do test bắt được
+
+1. `uq_conversation_thread` là `(channel_id, external_thread_id)` không kèm status ⇒ hội thoại
+   đã `closed` không thể tạo hội thoại mới cho cùng người. Sửa: **mở lại** hội thoại cũ thay vì
+   tạo mới — đúng với thực tế Messenger (khách chỉ thấy MỘT thread).
+2. Đọc `channel.id` sau `session.rollback()` làm object hết hạn → lazy-load ngoài greenlet →
+   `MissingGreenlet` che mất lỗi thật. Sửa: đọc id trước khi vào `try`.
+
+### Quyết định thiết kế đáng ghi
+
+- **Instagram làm cả 2 bậc, chọn bằng config** (`handoff.instagram_mechanism`), mặc định `notify_only`
+  (bậc B) vì scope Conversation Routing chưa xác nhận được. Bật bậc A chỉ cần publish config.
+- **Chuyển quyền thất bại tự rớt về bậc B**, không bao giờ raise — khách không bị bỏ rơi vì API Meta lỗi.
+- **`notified_at` chỉ đóng dấu khi gửi được thật.** Không gửi được thì để NULL cho cron
+  `retry_handoff_notify` quét lại (H8).
+- **`inbound_event.message_id`** mới: NULL = giao dịch ingest chết giữa chừng, mà Meta retry cùng `mid`
+  sẽ bị unique constraint nuốt ⇒ cron báo ERROR cho người xử lý (H10).
+- **Thông báo cho CSKH không mang nội dung tin của khách** — nó đi qua server bên thứ ba.
 
 ## Success Criteria
 
