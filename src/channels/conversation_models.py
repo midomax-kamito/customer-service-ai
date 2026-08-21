@@ -18,6 +18,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -31,6 +32,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 # keys by NAME against `Base.metadata`. Importing the owning module here is what
 # puts `channel` there, so any caller can import this module on its own without
 # hitting "could not find table" at the first flush.
+from src.auth import models as auth_models  # noqa: F401
 from src.channels import models as channel_models  # noqa: F401
 from src.core.base_model import Base, TimestampMixin, WorkspaceMixin
 from src.core.time_utils import utc_now
@@ -45,6 +47,10 @@ ROLE_ASSISTANT = "assistant"
 ROLE_TOOL = "tool"
 ROLE_SYSTEM = "system"
 ROLE_NOTE = "note"
+
+# The two values `message.rating` accepts.
+RATING_UP = 1
+RATING_DOWN = -1
 
 
 class Conversation(Base, TimestampMixin, WorkspaceMixin):
@@ -97,13 +103,19 @@ class Conversation(Base, TimestampMixin, WorkspaceMixin):
 
 
 class Message(Base, WorkspaceMixin):
-    """One turn. Rating and correction columns arrive in the Phase 06 migration."""
+    """One turn, plus the human judgement on it.
+
+    The rating columns arrived in migration 0004, when Phase 04 built the UI that
+    writes them. `corrected_content` — rewriting a bad answer — belongs to Phase
+    06 and is not here yet, because nothing reads or writes it before then.
+    """
 
     __tablename__ = "message"
     __table_args__ = (
         CheckConstraint(
             "role IN ('user','assistant','tool','system','note')", name="ck_message_role"
         ),
+        CheckConstraint("rating IN (-1, 1)", name="ck_message_rating"),
         Index("ix_message_conversation_created", "conversation_id", "created_at"),
     )
 
@@ -125,6 +137,16 @@ class Message(Base, WorkspaceMixin):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
     )
+    # -1 or 1, never 0. NULL means nobody has looked at this reply yet, and the
+    # Phase 06 training loop has to be able to tell that apart from "reviewed and
+    # judged neutral" — which is why there is no neutral value.
+    rating: Mapped[int | None] = mapped_column(SmallInteger)
+    rating_note: Mapped[str | None] = mapped_column(Text)
+    # SET NULL: losing a staff account must not erase the judgement they made.
+    rated_by: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("app_user.id", ondelete="SET NULL")
+    )
+    rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class InboundEvent(Base):
