@@ -41,6 +41,12 @@ class ToolDeps:
     # Filled in by the tools, read by the orchestrator afterwards: which order
     # this turn created, so the reply can be checked against it.
     created_order_code: str | None = None
+    # Set by `get_payment_qr`: the widget cannot render a QR it never receives,
+    # and re-deriving the image URL in the frontend would put a bank account
+    # number in a public bundle. The orchestrator forwards this on the `done`
+    # event; nothing here is secret that the customer is not already being asked
+    # to pay into.
+    payment_qr: dict | None = None
     handoff_requested: bool = False
     handoff_reason: str = ""
 

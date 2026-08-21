@@ -345,8 +345,9 @@ async def _run_turn(
         usage=usage,
         latency_ms=latency_ms,
     )
+    usage_row = None
     if usage is not None:
-        await record_turn_usage(
+        usage_row = await record_turn_usage(
             session,
             config,
             usage,
@@ -364,6 +365,13 @@ async def _run_turn(
             "latency_ms": latency_ms,
             "order_code": deps.created_order_code,
             "handoff": deps.handoff_requested,
+            "payment_qr": deps.payment_qr,
+            # What this turn cost, for the admin preview screen. The public
+            # widget route strips these before they reach a customer — spend is
+            # the shop's business, not the buyer's.
+            "tokens_in": usage.tokens_in if usage else 0,
+            "tokens_out": usage.tokens_out if usage else 0,
+            "cost_vnd": float(usage_row.cost_vnd) if usage_row and usage_row.cost_vnd else 0.0,
         },
     )
 

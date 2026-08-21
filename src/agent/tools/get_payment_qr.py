@@ -63,6 +63,15 @@ async def get_payment_qr(ctx: RunContext[ToolDeps], data: GetPaymentQrInput) -> 
             )
 
         qr = build_payment_qr(order, deps.config)
+        # Hand the channel what it needs to SHOW the QR. The model still gets
+        # the same dict back and still narrates it; this is a side channel for
+        # rendering, not a replacement for the tool result.
+        deps.payment_qr = {
+            "order_code": order.order_code,
+            "qr_image_url": qr.qr_image_url,
+            "amount": qr.amount,
+            "transfer_content": qr.transfer_content,
+        }
         return ok(
             order_code=order.order_code,
             already_paid=False,

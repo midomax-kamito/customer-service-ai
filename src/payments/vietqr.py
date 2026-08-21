@@ -15,13 +15,27 @@ is why `payment.qr_template` is a constrained field.
 """
 
 from dataclasses import dataclass
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 from src.config.schemas import AgentConfig
 from src.orders.models import ORDER_PAID, Order
 from src.orders.order_code import build_transfer_content
 
 QR_ENDPOINT = "https://qr.sepay.vn/img"
+
+
+def qr_image_hosts(config: AgentConfig) -> list[str]:
+    """Hosts a client may render a QR image from.
+
+    Derived from the endpoint this module actually builds URLs with, so the
+    allow-list cannot drift from reality. The public widget receives this on its
+    session response instead of carrying a compiled-in list: a payment provider
+    change then needs no redeploy of a script that lives on shop pages.
+
+    `config` is taken (and currently unused) because `payment.provider` will
+    select the endpoint once a second provider exists; the signature is the seam.
+    """
+    return [urlparse(QR_ENDPOINT).hostname or ""]
 
 
 class PaymentNotConfiguredError(RuntimeError):
