@@ -10,6 +10,43 @@ Quy ước tài liệu: kế hoạch chi tiết nằm ở `plans/`, quy ước c
 
 ## [Unreleased]
 
+### Phase 04 Track B — Admin mở rộng (đang làm, 2026-08-21)
+
+Backend xong, frontend chưa. Bàn giao chi tiết:
+`plans/reports/handoff-260821-1404-phase-04b-continuation.md`.
+
+#### Added
+
+- **Migration 0004** — `message.rating`, `rating_note`, `rated_by`, `rated_at`.
+  M21 cố ý giữ mấy cột này ra khỏi 0001; đây là lúc chúng thật sự được dùng, đúng
+  điều kiện M21 mô tả. `corrected_content` vẫn thuộc P6.
+- **API Hội thoại** (`src/admin_api/conversation_router.py`): list có lọc kênh /
+  trạng thái / khoảng ngày + tìm theo tên và SĐT, transcript đầy đủ kèm tool call,
+  chấm điểm 👍/👎, chuyển handoff tay. Đây là nền P6 dựa vào.
+- **API Đối soát** (`src/admin_api/reconciliation_router.py`, H9): cờ `is_overdue`
+  tính ở server theo `orders.pending_payment_alert_hours`, lọc riêng callback
+  `unmatched`/`partial`, đẩy lại Haravan.
+- 26 test mới (`test_conversation_router.py`, `test_reconciliation_router.py`).
+
+#### Changed
+
+- **Xoá `GET /api/orders`** (list đơn admin cũ). Nó có trước chuẩn phân trang chung,
+  trả dict thô, không tìm kiếm hay lọc ngày — để hai list đơn song song là kiểu gì
+  cũng lệch. Đường tra cứu công khai `/api/orders/lookup` giữ nguyên.
+
+#### Security
+
+- `rating` là `Literal[-1, 1]`, không phải khoảng số: `ge=-1, le=1` sẽ lọt 0, mà 0 là
+  giá trị cột này không được có — "chưa chấm" là NULL, và P6 phải phân biệt được với
+  một đánh giá trung tính có cân nhắc.
+- `rated_by` là SET NULL: xoá tài khoản không xoá đánh giá người đó đã đưa ra.
+- `payment_transaction.raw_payload` chứa số tài khoản **người trả** → chỉ role `admin`,
+  và không bao giờ nằm trong list response.
+- Đẩy lại Haravan chỉ nhận `failed`/`pending`; đẩy lại đơn đã `pushed` sẽ nhân đôi đơn
+  bên phía shop.
+
+---
+
 ### Phase 04 Track A — Admin portal + web widget (2026-08-21)
 
 Cấu hình đổi được bằng UI, xem trước bằng chat thật, và kênh khách thật đầu tiên
@@ -70,15 +107,19 @@ lên sóng. Track B (hội thoại, đơn hàng, đối soát, kênh & user trê
 Ba lỗi mà 371 test tự động không thấy, đều thuộc loại chỉ lộ khi có trình duyệt thật:
 
 - **SSE không hiển thị gì cả.** `sse-starlette` phát CRLF nên khung phân cách là
-  `
-
+  `
+
+
+
 `; cả hai client tách khung bằng `"
 
 "` → không khớp bao giờ →
   không event nào được xử lý, bong bóng bot rỗng vĩnh viễn. Test không thấy vì
   hàm parse trong test dùng `splitlines()` của Python (hiểu CRLF), tức là **kiểm
-  một parser khác với parser chạy thật**. Đã sửa cả hai client sang `/?
-?
+  một parser khác với parser chạy thật**. Đã sửa cả hai client sang `/
+?
+
+?
 /`
   và thêm `tests/test_sse_wire_format.py` chốt định dạng ở mức byte.
 - **Handoff báo qua event `error` bị widget bỏ qua.** Provider hỏng thì luồng

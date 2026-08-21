@@ -10,7 +10,7 @@
 ## Overview
 
 - **Priority:** P1
-- **Status:** Track A done (2026-08-21) — Track B pending
+- **Status:** Track A done (2026-08-21); Track B in-progress — backend xong, frontend chưa. Bàn giao: `plans/reports/handoff-260821-1404-phase-04b-continuation.md`
 - **Effort:** 40h (~5 ngày công)
 - **Mô tả:** Giao diện vận hành (React + Vite SPA) để cấu hình agent, xem trước ngay bằng chat thật chạy trên bản draft, quản lý kho kiến thức, theo dõi token/chi phí, hội thoại và đơn hàng. Song song: widget chat nhúng được vào website (1 file JS + SSE) — kênh khách thật đầu tiên.
 
@@ -162,6 +162,10 @@ Trang khách  →  widget.js
 20. Tests backend (widget session hợp lệ/hết hạn/giả mạo, phân trang + sort injection, tổng hợp dashboard đúng số, KB upload sai định dạng bị chặn) + kiểm thử thủ công widget trên 1 trang HTML mẫu (`widget/demo.html`).
 21. Dọn dẹp: cron xoá hội thoại preview quá n ngày (`config.limits.preview_retention_days`).
 
+> **Track B ghi chú (2026-08-21):** cột `message.rating` KHÔNG có sẵn từ P1 như Req 7 ghi —
+> red-team M21 đã dời sang migration P6. Đã thêm ở **migration 0004** ngay lúc bắt đầu dùng
+> thật, đúng tinh thần M21; `corrected_content` vẫn để P6.
+>
 > **Track A hoàn tất 2026-08-21.** Mục 12, 13, 14, 15 thuộc Track B nên còn để
 > trống; mục 20 làm phần test backend (43 test tự động), phần kiểm thử thủ công
 > widget trên trình duyệt thật chưa chạy — xem "Còn treo" trong báo cáo
@@ -181,9 +185,9 @@ Trang khách  →  widget.js
 - [x] 10. Trang Preview (config draft + chat song song)
 - [x] 11. KB router + trang Knowledge base (upload, re-embed, ước tính chi phí)
 - [ ] 12. Trang Catalog + sync log + nút sync ngay
-- [ ] 13. API + trang Hội thoại (list/detail/rating/handoff tay)
-- [ ] 14. API + trang Đơn hàng và Đối soát thanh toán
-- [ ] 15. Trang Kênh + Người dùng (credential che, role admin)
+- [~] 13. API Hội thoại xong (list/detail/rating/handoff tay + 13 test); **trang React chưa làm**
+- [~] 14. API Đơn hàng + Đối soát xong (H9: cờ quá hạn, lọc unmatched/partial, đẩy lại Haravan, raw_payload chỉ admin + 13 test); **trang React chưa làm**
+- [ ] 15. Trang Kênh + Người dùng — API kênh đã có từ P1; **API user chưa viết**, trang chưa làm
 - [x] 16. Widget backend: session token HMAC + 4 endpoint + rate limit
 - [x] 17. Widget frontend 1 file IIFE (chat, QR, form SĐT)
 - [x] 18. CORS theo config + rà bảo mật bề mặt public

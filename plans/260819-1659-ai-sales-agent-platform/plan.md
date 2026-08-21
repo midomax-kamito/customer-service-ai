@@ -41,7 +41,7 @@ Deploy: Docker Compose + Caddy (HTTPS tự động) trên VPS
 | 2 | Đồng bộ catalog Haravan + RAG embeddings | [phase-02-catalog-sync-rag-embeddings.md](./phase-02-catalog-sync-rag-embeddings.md) | 28h | **done (2026-08-20)** — cổng H14 đạt (94,4% có dấu / 90% không dấu); còn Meta dev-mode (vận hành) |
 | 3 | Lõi agent + đơn hàng + thanh toán | [phase-03-agent-core-orders-payment.md](./phase-03-agent-core-orders-payment.md) | 40h | **done (2026-08-21)** — 4/4 cổng verify PASS; **TTFT < 2s KHÔNG đạt** (đo 10,3s), xử lý ở P4/P7 |
 | 4a | Admin core: config editor+preview, KB, dashboard (loại preview), widget embed | [phase-04-admin-portal-web-widget.md](./phase-04-admin-portal-web-widget.md) (Track A) | 28h | **done (2026-08-21)** — còn kiểm thử thủ công trên trình duyệt thật |
-| 4b | Admin mở rộng: Hội thoại+rating, Đơn hàng, Đối soát, Kênh, User | [phase-04-admin-portal-web-widget.md](./phase-04-admin-portal-web-widget.md) (Track B) | 36h | pending |
+| 4b | Admin mở rộng: Hội thoại+rating, Đơn hàng, Đối soát, Kênh, User | [phase-04-admin-portal-web-widget.md](./phase-04-admin-portal-web-widget.md) (Track B) | 36h | **in-progress (2026-08-21)** — backend xong (hội thoại+rating, đơn+đối soát); còn API user + 5 trang React. Tiếp tục theo `reports/handoff-260821-1404-phase-04b-continuation.md` |
 | 5 | Kênh Facebook/Instagram + bàn giao CSKH | [phase-05-meta-channels-handoff.md](./phase-05-meta-channels-handoff.md) | 24h | pending |
 | 6 | Vòng training + máy chạy kịch bản | [phase-06-training-loop-scenario-runner.md](./phase-06-training-loop-scenario-runner.md) | 24h | pending |
 | 7 | Hardening + deployment | [phase-07-hardening-deployment.md](./phase-07-hardening-deployment.md) | 20h | pending |
