@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+/* Tailwind v4 needs no config file; the utility scan is driven by the imports
+   above. Only genuinely global rules belong here — everything else is a utility
+   class on the element that needs it. */
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
