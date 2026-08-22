@@ -1,10 +1,40 @@
 """Liveness and readiness probes."""
 
+from src.core.redis_client import set_redis
+
 
 async def test_health_is_dependency_free(client):
+    """`status` must never depend on a data store.
+
+    `/health` is what an orchestrator restarts the container on, so a blinking
+    Redis must not read as a dead API. The heartbeat age rides along for an
+    external prober (the worker-down alert cannot report its own worker's
+    death), but it is allowed to be null and must never change `status`.
+    """
     response = await client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    body = response.json()
+    assert body["status"] == "ok"
+    assert set(body) == {"status", "worker_heartbeat_age_seconds"}
+
+
+async def test_health_still_ok_when_redis_is_down(client):
+    """The heartbeat lookup degrades to null; liveness is unaffected."""
+
+    class _BrokenRedis:
+        async def get(self, *_args, **_kwargs):
+            raise ConnectionError("redis down")
+
+    set_redis(_BrokenRedis())
+    try:
+        response = await client.get("/health")
+    finally:
+        set_redis(None)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["worker_heartbeat_age_seconds"] is None
 
 
 async def test_ready_reports_dependencies(client):

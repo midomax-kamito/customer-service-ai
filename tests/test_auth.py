@@ -107,7 +107,7 @@ async def test_admin_can_create_a_channel(client, seeded):
     assert response.json()["has_credentials"] is False
 
 
-async def test_login_throttle_eventually_returns_429(client, seeded):
+async def test_login_throttle_eventually_returns_429(client, seeded, frozen_rate_limit_window):
     """Default limit is 5/minute per IP and per email (`limits.rate_limit_login_per_minute`)."""
     statuses = []
     for _ in range(7):

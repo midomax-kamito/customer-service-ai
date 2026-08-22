@@ -5,6 +5,7 @@ import pytest
 from src.core import rate_limit
 from src.core.errors import RateLimitedError
 from src.core.redis_client import set_redis
+from tests.conftest import login
 
 
 async def test_counts_within_the_window(fake_redis):
@@ -108,3 +109,51 @@ async def test_probes_are_never_throttled(client, seeded):
     """Throttling /health would tell the orchestrator the service is dead."""
     statuses = [(await client.get("/health")).status_code for _ in range(80)]
     assert set(statuses) == {200}
+
+
+async def test_ready_is_never_throttled(client, seeded):
+    """Same reasoning as /health: the probe scope is exempt in `EXEMPT_PATHS`.
+    503 never actually fires here (DB/Redis are healthy in the suite) — the
+    point is that none of the 80 calls come back 429.
+    """
+    statuses = [(await client.get("/ready")).status_code for _ in range(80)]
+    assert 429 not in statuses
+    assert set(statuses) <= {200, 503}
+
+
+async def test_admin_scope_returns_429_at_the_configured_limit(
+    client, seeded, fake_published_config, frozen_rate_limit_window
+):
+    """`limits.rate_limit_admin_per_minute` throttles `/api/admin/*` on its own,
+    higher-than-public bucket, keyed by the same middleware `scope`."""
+    limit = 3
+    await fake_published_config(**{"limits.rate_limit_admin_per_minute": limit})
+    # `/api/admin/auth/login` itself is under the `/api/admin` prefix, so it
+    # already spends one hit of the same bucket before the loop below starts.
+    await login(client)
+
+    statuses = []
+    for _ in range(6):
+        response = await client.get("/api/admin/config/active")
+        statuses.append(response.status_code)
+
+    assert statuses.count(429) > 0
+    assert statuses.index(429) == limit - 1
+
+
+async def test_webhook_scope_returns_429_at_the_configured_limit(
+    client, seeded, fake_published_config, frozen_rate_limit_window
+):
+    """`limits.rate_limit_webhook_per_minute` is its own bucket (see
+    `RateLimitMiddleware` docstring) — a low override still trips it, proving the
+    429 path exists without waiting out the real (default 6000/min) ceiling.
+    """
+    await fake_published_config(**{"limits.rate_limit_webhook_per_minute": 3})
+
+    statuses = []
+    for _ in range(6):
+        response = await client.post("/api/webhooks/meta", content=b"{}")
+        statuses.append(response.status_code)
+
+    assert statuses.count(429) > 0
+    assert statuses.index(429) == 3

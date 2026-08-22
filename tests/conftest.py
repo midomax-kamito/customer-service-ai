@@ -15,7 +15,9 @@ import base64
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -112,6 +114,28 @@ def fake_redis():
     rate_limit.reset_fallback()
     yield client
     set_redis(None)
+
+
+@pytest.fixture
+def frozen_rate_limit_window(monkeypatch):
+    """Pin the fixed-window bucket for tests that count their way to a 429.
+
+    `check_limit` buckets by `int(time.time()) // window_seconds`. A test that
+    fires N requests expecting the (N-1)th to trip has no 429 at all when the
+    minute boundary lands mid-loop: the hits split across two counters and
+    neither reaches the limit. That is a real, ~1-in-50 red build, and it gets
+    likelier the slower the box — exactly the wrong property for a CI gate that
+    blocks merges. Freezing the clock the limiter reads removes the boundary
+    without weakening what the test asserts.
+
+    `monotonic` is passed through untouched: `_fallback_allows` uses it for the
+    Redis-down path, which is a sliding window and does not have this problem.
+    """
+    frozen = time.time()
+    monkeypatch.setattr(
+        rate_limit, "time", SimpleNamespace(time=lambda: frozen, monotonic=time.monotonic)
+    )
+    return frozen
 
 
 @pytest.fixture
