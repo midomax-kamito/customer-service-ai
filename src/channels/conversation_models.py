@@ -106,8 +106,8 @@ class Message(Base, WorkspaceMixin):
     """One turn, plus the human judgement on it.
 
     The rating columns arrived in migration 0004, when Phase 04 built the UI that
-    writes them. `corrected_content` — rewriting a bad answer — belongs to Phase
-    06 and is not here yet, because nothing reads or writes it before then.
+    writes them; `corrected_content` followed in 0006 with the Phase 06 training
+    loop, which is the first thing that reads a rewritten answer.
     """
 
     __tablename__ = "message"
@@ -147,6 +147,10 @@ class Message(Base, WorkspaceMixin):
         BigInteger, ForeignKey("app_user.id", ondelete="SET NULL")
     )
     rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What a reviewer says the bot SHOULD have said (migration 0006). Written
+    # alongside a thumbs-down and turned into a `few_shot_example`; kept on the
+    # message so the transcript still shows both versions afterwards.
+    corrected_content: Mapped[str | None] = mapped_column(Text)
 
 
 class InboundEvent(Base):

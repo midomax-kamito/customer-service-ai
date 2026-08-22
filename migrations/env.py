@@ -29,6 +29,7 @@ from src.config import models as config_models  # noqa: F401
 from src.core.base_model import Base
 from src.orders import models as order_models  # noqa: F401
 from src.payments import models as payment_models  # noqa: F401
+from src.training import models as training_models  # noqa: F401
 from src.usage import models as usage_models  # noqa: F401
 
 config = context.config
