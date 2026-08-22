@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.config.channel_sections import ChannelsConfig, HandoffConfig
 from src.config.sections import (
+    AlertsConfig,
     BudgetConfig,
     EmbeddingConfig,
     GeneralConfig,
@@ -18,6 +19,7 @@ from src.config.sections import (
     PaymentConfig,
     PersonaConfig,
     PricingConfig,
+    PrivacyConfig,
     RagConfig,
     RuntimeConfig,
     SyncConfig,
@@ -45,6 +47,8 @@ class AgentConfig(BaseModel):
     sync: SyncConfig = Field(default_factory=SyncConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
+    alerts: AlertsConfig = Field(default_factory=AlertsConfig)
+    privacy: PrivacyConfig = Field(default_factory=PrivacyConfig)
 
     @model_validator(mode="after")
     def _priced_models_exist(self) -> "AgentConfig":

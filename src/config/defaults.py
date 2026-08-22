@@ -232,6 +232,11 @@ def build_default_config() -> AgentConfig:
             # would be a second place to keep in sync. The seed only names the
             # section so a published payload carries it explicitly.
             "channels": {},
+            # Phase 07. `privacy.enabled` stays False at the schema default —
+            # named here only so a published v1 payload carries the section
+            # explicitly, same as `channels` above.
+            "alerts": {},
+            "privacy": {},
         }
     )
 

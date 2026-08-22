@@ -382,3 +382,93 @@ class LimitsConfig(SectionModel):
         rather than debugged later.
         """
         return [origin.strip().rstrip("/").lower() for origin in value if origin.strip()]
+
+
+class AlertsConfig(SectionModel):
+    """P7 step 9 — the six minimum ops alerts (brainstorm §9.7 / phase-07 Key
+    Insights). Every threshold and cadence is config, never a literal in
+    `src/worker/tasks/monitor_alerts.py` or `alert_rules.py`, so an operator
+    silencing a noisy rule at 2am does not need a deploy.
+
+    `cooldown_minutes` is shared across all six rules rather than one knob
+    each: the failure mode it guards against (a persistent condition paging
+    the same Telegram chat every run) is identical for all of them, and one
+    easy-to-find knob beats six that drift out of sync.
+    """
+
+    enabled: bool = True
+    cooldown_minutes: int = Field(60, ge=1, le=1440)
+    # (a) worker heartbeat. `monitor_alerts` stamps its own "still running"
+    # marker on every pass — `heartbeat.py` only logs and is owned by a
+    # different phase-07 task, so it cannot be the source. See that module's
+    # docstring: this only detects a worker that WAS down and just recovered,
+    # never a worker that is down right now — `/metrics`'s
+    # `worker_heartbeat_age_seconds` is what an external prober should watch
+    # for real-time detection.
+    worker_heartbeat_stale_minutes: int = Field(10, ge=1, le=1440)
+    # (b) webhook errors. GAP: nothing in this codebase currently counts
+    # webhook failures anywhere (Meta/SePay/Haravan handlers only
+    # `logger.exception`); see `alert_rules.record_webhook_error` for exactly
+    # which lines would need to call it. The rule activates the moment that
+    # wiring lands, with no further config change.
+    webhook_error_threshold: int = Field(10, ge=1, le=100000)
+    webhook_error_window_minutes: int = Field(5, ge=1, le=1440)
+    # (c) daily LLM cost, compared against the SAME `channel_daily_usage`
+    # total the Phase 04 dashboard reads, so the two can never disagree about
+    # what "today's spend" means.
+    # CONFIRM WITH SYSTEM OWNER: placeholder, not a measured budget ceiling —
+    # nobody has set the shop's real daily cap as of 2026-08-22.
+    daily_llm_cost_threshold_vnd: float = Field(1_000_000.0, ge=0)
+    # (d) disk usage. `disk_check_path` is config because it is only correct
+    # for a single-volume VPS today; the moment `pgdata` gets its own mount
+    # in `docker-compose.prod.yml`, this has to change without a code deploy.
+    disk_usage_threshold_pct: float = Field(80.0, ge=1.0, le=100.0)
+    disk_check_path: str = Field("/", min_length=1)
+    # (e) Meta token expiry deliberately reuses `channels.token_expiry_warning_days`
+    # rather than a second knob for the same fact — that is already what the
+    # Channels admin screen warns with, and a duplicate here could drift out
+    # of sync with it.
+    # (f) handoff rate: share of conversations CREATED in the trailing window
+    # that produced at least one `handoff_event`. Mirrors the dashboard's
+    # `handoff_rate` (Phase 04) but windowed instead of range-picked, because
+    # an alert needs "right now".
+    handoff_rate_window_minutes: int = Field(60, ge=5, le=1440)
+    handoff_rate_threshold_pct: float = Field(40.0, ge=0.0, le=100.0)
+    # Below this many conversations in the window a rate is noise (2 of 3
+    # handed off is not a trend) — the check is skipped, not fired.
+    handoff_rate_min_conversations: int = Field(5, ge=1, le=1000)
+    # Rendered through the same `HandoffNotification.render()` machinery P5
+    # built for handoff pings: `{reason}` carries the alert text, `{triggered_by}`
+    # the rule name. Reusing the dataclass avoids a second notification type.
+    alert_message_template: str = "🚨 Cảnh báo hệ thống ({triggered_by}): {reason}"
+
+
+class PrivacyConfig(SectionModel):
+    """H7 — PII retention + erasure (PDPD NĐ13/2023). See
+    `src/worker/tasks/purge_expired_data.py` for what each window purges and
+    why a still-open order or a conversation attached to one is refused
+    regardless of age.
+
+    CONFIRM WITH SYSTEM OWNER: `enabled` defaults to False and every day
+    count below is a conservative placeholder — nobody has signed off on the
+    shop's actual retention policy as of 2026-08-22. Flipping `enabled` to
+    true is the decision that starts real, irreversible deletion.
+    """
+
+    enabled: bool = False
+    conversation_retention_days: int = Field(730, ge=30, le=3650)
+    # Long on purpose: closer to a bookkeeping horizon than a chat-log one,
+    # since an order is also the shop's sales record.
+    order_retention_days: int = Field(1825, ge=30, le=3650)
+    # M-8: named `_redaction_days`, not `_retention_days` — `payment_transaction`
+    # rows themselves are never deleted (H12 needs the audit trail; H-2 also
+    # skips purging any `order` a live row here still references). This only
+    # bounds how long the raw payer payload survives before being redacted in
+    # place. The old name invited an operator lowering "retention" to expect
+    # deletion, which this field has never done — renamed while nothing
+    # published depends on it yet (`privacy` seeded as `{}`, `enabled=False`).
+    payment_payload_redaction_days: int = Field(1825, ge=30, le=3650)
+    # Rows purged per entity per scheduled run. Bounds how long any one
+    # transaction holds its lock; a backlog bigger than this drains over
+    # several days of runs instead of one long-held one.
+    batch_size: int = Field(500, ge=1, le=10000)
