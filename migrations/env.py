@@ -22,8 +22,10 @@ from src.app.settings import get_settings
 from src.auth import models as auth_models  # noqa: F401
 from src.catalog import embedding_models as catalog_embedding_models  # noqa: F401
 from src.catalog import models as catalog_models  # noqa: F401
-from src.channels import conversation_models  # noqa: F401
-from src.channels import handoff_models  # noqa: F401
+from src.channels import (
+    conversation_models,  # noqa: F401
+    handoff_models,  # noqa: F401
+)
 from src.channels import models as channel_models  # noqa: F401
 from src.config import models as config_models  # noqa: F401
 from src.core.base_model import Base
