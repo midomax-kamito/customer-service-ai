@@ -10,6 +10,14 @@ region throws the discount away.
 H6 — retrieved catalogue and knowledge-base text is UNTRUSTED and never joins the
 instructions. It goes into the fenced block built by `catalog.product_context`,
 below the rules, introduced as data.
+
+Phase 06 adds a third block: approved few-shot examples. They sit in the DYNAMIC
+half despite being "instructions-ish", because the k chosen examples change with
+every customer sentence — putting them in `build_instructions` would break the
+cache prefix for every turn of every conversation. Inside the dynamic half they
+come before the catalogue, and they are the FIRST thing dropped when the two do
+not both fit: an example teaches wording, the catalogue is what stops the bot
+inventing a product.
 """
 
 import logging
@@ -22,6 +30,7 @@ from src.catalog.product_context import format_kb_context, format_product_contex
 from src.catalog.runtime import build_embedding_provider
 from src.catalog.search_service import search_similar_products
 from src.config.schemas import AgentConfig
+from src.training.few_shot_service import fit_examples, format_few_shot_block, select_relevant
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +40,8 @@ class TurnContext:
     instructions: str
     data_block: str
     product_count: int
+    few_shot_block: str = ""
+    few_shot_count: int = 0
 
 
 def build_instructions(config: AgentConfig) -> str:
@@ -65,6 +76,7 @@ async def build_data_block(
     *,
     workspace_id: int = 1,
     channel_id: int | None = None,
+    few_shot_out: list | None = None,
 ) -> tuple[str, int]:
     """Retrieve products (and KB snippets) for what the customer just said.
 
@@ -106,21 +118,49 @@ async def build_data_block(
             kb_block = format_kb_context(chunks, max_chars=config.rag.kb_max_context_chars)
 
         block = "\n\n".join(part for part in (product_block, kb_block) if part)
-        return block, len(hits)
     except Exception:  # noqa: BLE001
         logger.exception("rag_context_failed")
         return "", 0
 
+    if few_shot_out is not None and config.training.few_shot_enabled:
+        # Its OWN try, deliberately outside the one above. A failure in the
+        # example lookup used to discard the catalogue block that had already
+        # been built — sacrificing the one block that stops the bot inventing
+        # products, to protect the one that only teaches wording.
+        try:
+            # Same vector, third use. The query was embedded once for the product
+            # search; re-embedding it here would be a third round trip and a
+            # third ledger row for one customer sentence.
+            few_shot_out.extend(
+                await select_relevant(
+                    session,
+                    provider,
+                    config,
+                    query,
+                    workspace_id=workspace_id,
+                    query_vector=query_vector[0] if query_vector else None,
+                )
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("few_shot_lookup_failed")
+    return block, len(hits)
 
-def build_user_prompt(text: str, data_block: str, summary: str | None) -> str:
+
+def build_user_prompt(
+    text: str, data_block: str, summary: str | None, few_shot_block: str = ""
+) -> str:
     """The dynamic half, in cache-friendliest order: least volatile first.
 
     Summary changes rarely, the data block changes per turn, the customer's
-    sentence changes always — so the customer's sentence goes last.
+    sentence changes always — so the customer's sentence goes last. The example
+    block sits above the data block so the model reads "answer like this" before
+    it reads the untrusted material it must answer about.
     """
     parts = []
     if summary:
         parts.append(f"Tóm tắt cuộc trò chuyện trước đó: {summary}")
+    if few_shot_block:
+        parts.append(few_shot_block)
     if data_block:
         parts.append(data_block)
     parts.append(f"Khách nhắn: {text}")
@@ -135,9 +175,41 @@ async def build_turn_context(
     workspace_id: int = 1,
     channel_id: int | None = None,
 ) -> TurnContext:
+    examples: list = []
     block, count = await build_data_block(
-        session, config, query, workspace_id=workspace_id, channel_id=channel_id
+        session,
+        config,
+        query,
+        workspace_id=workspace_id,
+        channel_id=channel_id,
+        few_shot_out=examples,
     )
+    # What is left of the WHOLE retrieval budget after the data block has taken
+    # its share, capped by the examples' own ceiling. Examples yield first, which
+    # is the intended order of sacrifice — the catalogue is what stops the bot
+    # inventing products.
+    #
+    # The ceiling is products + KB, not `rag.max_context_chars` alone: those are
+    # two separately-capped blocks (6000 + 3000 by default) and subtracting their
+    # combined length from the product cap alone made `room` zero on any ordinary
+    # turn, silently disabling few-shot in production while the tests — with a
+    # three-product catalogue — kept passing.
+    retrieval_ceiling = config.rag.max_context_chars + (
+        config.rag.kb_max_context_chars if config.rag.include_kb else 0
+    )
+    room = min(config.training.few_shot_max_chars, max(0, retrieval_ceiling - len(block)))
+    chosen = fit_examples(examples, room)
+    if examples and not chosen:
+        # Otherwise this failure is invisible: the operator armed an example,
+        # the bot ignores it, and nothing anywhere says why.
+        logger.warning(
+            "few_shot_dropped_no_room",
+            extra={"selected": len(examples), "room": room, "data_block_chars": len(block)},
+        )
     return TurnContext(
-        instructions=build_instructions(config), data_block=block, product_count=count
+        instructions=build_instructions(config),
+        data_block=block,
+        product_count=count,
+        few_shot_block=format_few_shot_block(chosen),
+        few_shot_count=len(chosen),
     )

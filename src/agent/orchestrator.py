@@ -280,7 +280,7 @@ async def _run_turn(
         channel_id=conversation.channel_id,
     )
     user_prompt = context_builder.build_user_prompt(
-        prompt_text, turn_context.data_block, summary
+        prompt_text, turn_context.data_block, summary, turn_context.few_shot_block
     )
 
     deps = ToolDeps(

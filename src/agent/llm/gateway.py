@@ -59,14 +59,21 @@ def build_chat_model(config: AgentConfig, *, model_id: str | None = None) -> Mod
     return GoogleModel(name, provider=GoogleProvider(api_key=api_key))
 
 
-def build_model_settings(config: AgentConfig, *, max_output_tokens: int | None = None):
+def build_model_settings(
+    config: AgentConfig,
+    *,
+    max_output_tokens: int | None = None,
+    temperature: float | None = None,
+):
     """Per-call knobs.
 
     `GoogleModelSettings` only when the model is Google's; a `FunctionModel` in a
-    test would reject provider-specific keys.
+    test would reject provider-specific keys. The overrides exist for callers
+    that are not the customer-facing turn — the Phase 06 simulated customer runs
+    colder and shorter than the sales agent does.
     """
     common = {
-        "temperature": config.llm.temperature,
+        "temperature": config.llm.temperature if temperature is None else temperature,
         "max_tokens": max_output_tokens or config.llm.max_output_tokens,
     }
     if _model_override is not None:
