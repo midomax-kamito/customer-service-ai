@@ -45,6 +45,28 @@ export function ConversationDetail({ conversationId, timeZone, onClose }: Props)
     onSuccess: refresh,
   });
 
+  // One request does the whole "thumbs down + here is the right answer" step,
+  // and it also touches the training screens — hence the second invalidation.
+  const correct = useMutation({
+    mutationFn: ({
+      messageId,
+      corrected,
+      note,
+    }: {
+      messageId: number;
+      corrected: string;
+      note: string;
+    }) =>
+      api.post(`/api/admin/messages/${messageId}/correction`, {
+        corrected_content: corrected,
+        note: note || null,
+      }),
+    onSuccess: () => {
+      refresh();
+      void queryClient.invalidateQueries({ queryKey: queryScopes.training });
+    },
+  });
+
   const handoff = useMutation({
     mutationFn: (reason: string) =>
       api.post(`/api/admin/conversations/${conversationId}/handoff`, { reason }),
@@ -99,6 +121,7 @@ export function ConversationDetail({ conversationId, timeZone, onClose }: Props)
       {detail.isLoading && <p className="text-sm text-slate-500">Đang tải hội thoại…</p>}
       {detail.error && <Banner tone="error">{detail.error.message}</Banner>}
       {rate.error && <Banner tone="error">{rate.error.message}</Banner>}
+      {correct.error && <Banner tone="error">{correct.error.message}</Banner>}
       {handoff.error && <Banner tone="error">{handoff.error.message}</Banner>}
       {resume.error && <Banner tone="error">{resume.error.message}</Banner>}
 
@@ -143,9 +166,12 @@ export function ConversationDetail({ conversationId, timeZone, onClose }: Props)
             key={message.id}
             message={message}
             timeZone={timeZone}
-            busy={rate.isPending}
+            busy={rate.isPending || correct.isPending}
             onRate={async (rating, note) => {
               await rate.mutateAsync({ messageId: message.id, rating, note });
+            }}
+            onCorrect={async (corrected, note) => {
+              await correct.mutateAsync({ messageId: message.id, corrected, note });
             }}
           />
         ))}

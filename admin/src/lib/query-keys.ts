@@ -41,6 +41,13 @@ export const queryKeys = {
   channels: (page: number, size: number) => ["channels", "list", page, size] as const,
 
   users: (params: Record<string, unknown>) => ["users", "list", params] as const,
+
+  scenarios: (params: Record<string, unknown>) => ["training", "scenarios", params] as const,
+  assertionTypes: ["training", "assertion-types"] as const,
+  scenarioRuns: (params: Record<string, unknown>) => ["training", "runs", params] as const,
+  scenarioRun: (id: number | null) => ["training", "run", id] as const,
+  fewShots: (params: Record<string, unknown>) => ["training", "few-shots", params] as const,
+  publishCheck: (draftId: number | null) => ["training", "publish-check", draftId] as const,
 } as const;
 
 /** Prefixes used with `invalidateQueries` after a mutation. */
@@ -54,4 +61,5 @@ export const queryScopes = {
   catalog: ["catalog"] as const,
   channels: ["channels"] as const,
   users: ["users"] as const,
+  training: ["training"] as const,
 } as const;

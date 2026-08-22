@@ -28,6 +28,7 @@ import { LoginPage } from "./pages/login/login-page";
 import { OrdersPage } from "./pages/orders/orders-page";
 import { PaymentsPage } from "./pages/payments/payments-page";
 import { PreviewPage } from "./pages/preview/preview-page";
+import { TrainingPage } from "./pages/training/training-page";
 import { UsersPage } from "./pages/users/users-page";
 
 export const router = createBrowserRouter(
@@ -40,6 +41,7 @@ export const router = createBrowserRouter(
         { index: true, element: <DashboardPage /> },
         { path: "config", element: <ConfigPage /> },
         { path: "preview", element: <PreviewPage /> },
+        { path: "training", element: <TrainingPage /> },
         { path: "knowledge-base", element: <KnowledgeBasePage /> },
         { path: "conversations", element: <ConversationsPage /> },
         { path: "orders", element: <OrdersPage /> },

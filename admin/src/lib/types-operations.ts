@@ -38,6 +38,8 @@ export type MessageOut = {
   rating: number | null;
   rating_note: string | null;
   rated_at: string | null;
+  /** What a reviewer says the bot should have said (Phase 06). */
+  corrected_content: string | null;
   created_at: string;
 };
 

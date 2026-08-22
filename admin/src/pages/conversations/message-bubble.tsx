@@ -7,6 +7,12 @@
  * looked at", which is exactly the distinction the training loop needs.
  *
  * Only assistant messages get the control, because only they can be rated.
+ *
+ * "Sửa câu trả lời" (Phase 06) is the other half: typing what the bot SHOULD
+ * have said rates the message down AND creates a few-shot example, in one
+ * request. The example arrives switched OFF — arming it is a separate decision
+ * made on the training screen, because an armed example shapes every future
+ * reply on that topic.
  */
 
 import { useState } from "react";
@@ -28,17 +34,25 @@ type Props = {
   timeZone: string;
   busy: boolean;
   onRate: (rating: 1 | -1, note: string) => Promise<void>;
+  onCorrect: (corrected: string, note: string) => Promise<void>;
 };
 
-export function MessageBubble({ message, timeZone, busy, onRate }: Props) {
+export function MessageBubble({ message, timeZone, busy, onRate, onCorrect }: Props) {
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState(message.rating_note ?? "");
+  const [correctOpen, setCorrectOpen] = useState(false);
+  const [corrected, setCorrected] = useState(message.corrected_content ?? "");
   const style = ROLE_STYLE[message.role] ?? ROLE_STYLE.system;
   const rateable = message.role === "assistant";
 
   async function rate(value: 1 | -1) {
     await onRate(value, note.trim());
     setNoteOpen(false);
+  }
+
+  async function correct() {
+    await onCorrect(corrected.trim(), note.trim());
+    setCorrectOpen(false);
   }
 
   return (
@@ -87,6 +101,9 @@ export function MessageBubble({ message, timeZone, busy, onRate }: Props) {
           <Button disabled={busy} onClick={() => setNoteOpen((open) => !open)}>
             {noteOpen ? "Ẩn ghi chú" : "Ghi chú"}
           </Button>
+          <Button disabled={busy} onClick={() => setCorrectOpen((open) => !open)}>
+            {correctOpen ? "Thôi sửa" : "Sửa câu trả lời"}
+          </Button>
 
           {message.rated_at && (
             <span className="text-xs text-slate-500">
@@ -95,6 +112,12 @@ export function MessageBubble({ message, timeZone, busy, onRate }: Props) {
           )}
           {message.rating_note && !noteOpen && (
             <Badge tone="amber">{message.rating_note}</Badge>
+          )}
+
+          {message.corrected_content && !correctOpen && (
+            <p className="w-full text-sm text-emerald-800">
+              <span className="font-medium">Câu đúng đã dạy:</span> {message.corrected_content}
+            </p>
           )}
 
           {noteOpen && (
@@ -106,6 +129,30 @@ export function MessageBubble({ message, timeZone, busy, onRate }: Props) {
               onChange={(event) => setNote(event.target.value)}
               className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm"
             />
+          )}
+
+          {correctOpen && (
+            <div className="mt-1 w-full space-y-2">
+              <textarea
+                value={corrected}
+                maxLength={2000}
+                rows={3}
+                placeholder="Câu bot đáng lẽ phải trả lời…"
+                onChange={(event) => setCorrected(event.target.value)}
+                className="w-full rounded-md border border-emerald-300 px-2 py-1 text-sm"
+              />
+              <p className="text-xs text-slate-500">
+                Lưu sẽ chấm 👎 cho câu này và tạo một ví dụ dạy bot. Ví dụ ở trạng thái TẮT cho tới
+                khi được bật ở màn Huấn luyện. Đừng dán thông tin cá nhân của khách vào đây.
+              </p>
+              <Button
+                variant="primary"
+                disabled={busy || corrected.trim().length === 0}
+                onClick={() => void correct()}
+              >
+                Lưu câu đúng
+              </Button>
+            </div>
           )}
         </footer>
       )}

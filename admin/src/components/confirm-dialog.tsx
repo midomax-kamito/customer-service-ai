@@ -5,6 +5,11 @@
  * `detail` is where the caller puts the consequence in numbers — "khoảng 4.200
  * token, ~1.900đ" — because a dialog that only says "bạn có chắc không?" trains
  * people to click through it.
+ *
+ * `confirmDisabled` exists for the one case where reading is not enough: a
+ * config publish that a scenario run says is a regression makes the operator
+ * tick an acknowledgement first. It is never a block — the person publishing
+ * knows things the scenarios do not — but it has to be a deliberate act.
  */
 
 import type { ReactNode } from "react";
@@ -18,6 +23,7 @@ type Props = {
   confirmLabel?: string;
   destructive?: boolean;
   busy?: boolean;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -29,6 +35,7 @@ export function ConfirmDialog({
   confirmLabel = "Xác nhận",
   destructive = false,
   busy = false,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
 }: Props) {
@@ -52,7 +59,7 @@ export function ConfirmDialog({
           <Button
             variant={destructive ? "danger" : "primary"}
             onClick={onConfirm}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
           >
             {busy ? "Đang xử lý…" : confirmLabel}
           </Button>

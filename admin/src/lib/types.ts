@@ -108,3 +108,5 @@ export type PreviewConversation = {
 // users) live in their own module for file size; re-exported so callers keep
 // importing everything from `lib/types`.
 export type * from "./types-operations";
+// Same reason, for the Phase 06 training screens.
+export type * from "./types-training";

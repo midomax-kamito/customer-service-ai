@@ -18,6 +18,7 @@ import { DiffView } from "../../components/diff-view";
 import { Badge, Banner, Button, Card } from "../../components/ui-primitives";
 import { ApiError } from "../../lib/api-client";
 import { ConfigConfirmations } from "./config-confirmations";
+import { ScenarioCheckPanel, usePublishCheck } from "./scenario-check-panel";
 import { ConfigForm } from "./config-form";
 import {
   DRAFT,
@@ -37,11 +38,15 @@ export function ConfigPage() {
 
   const version = useConfigVersion(activeId);
   const diff = useConfigDiff(published?.id ?? null, draft?.id ?? null);
+  // What the scenario suite says about this draft, next to what it says about
+  // the version customers are on right now.
+  const publishCheck = usePublishCheck(draft?.id ?? null);
   const { saveDraft, createDraft, publish, rollback } = useConfigMutations();
 
   const { payload, dirty, updateField, replacePayload, adopt } = useDraftEditor(version.data);
   const [rawMode, setRawMode] = useState(false);
   const [confirming, setConfirming] = useState<"publish" | "rollback" | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
 
   const isDraft = version.data?.status === DRAFT;
 
@@ -145,6 +150,8 @@ export function ConfigPage() {
           <ConfigForm payload={payload} errors={errors} onChange={updateField} />
         ))}
 
+      <ScenarioCheckPanel check={publishCheck.data} />
+
       <VersionHistory
         data={versions.data}
         page={page}
@@ -155,13 +162,20 @@ export function ConfigPage() {
       <ConfigConfirmations
         confirming={confirming}
         diff={diff.data}
+        publishCheck={publishCheck.data}
+        acknowledged={acknowledged}
+        onAcknowledge={setAcknowledged}
         versionNo={version.data?.version_no}
         publishing={publish.isPending}
         rollingBack={rollback.isPending}
-        onCancel={() => setConfirming(null)}
+        onCancel={() => {
+          setConfirming(null);
+          setAcknowledged(false);
+        }}
         onPublish={async () => {
           if (draft) await publish.mutateAsync(draft.id);
           setConfirming(null);
+          setAcknowledged(false);
         }}
         onRollback={async () => {
           if (version.data) await rollback.mutateAsync(version.data.id);

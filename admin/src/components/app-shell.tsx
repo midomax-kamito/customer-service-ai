@@ -27,6 +27,7 @@ const NAV: NavItem[] = [
   { to: "/knowledge-base", label: "Kho kiến thức" },
   { to: "/config", label: "Cấu hình" },
   { to: "/preview", label: "Xem trước" },
+  { to: "/training", label: "Huấn luyện" },
   { to: "/channels", label: "Kênh" },
   { to: "/users", label: "Người dùng", adminOnly: true },
 ];
