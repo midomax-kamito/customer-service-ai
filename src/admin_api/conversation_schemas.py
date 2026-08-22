@@ -44,6 +44,9 @@ class MessageOut(ConversationModel):
     rating: int | None
     rating_note: str | None
     rated_at: datetime | None
+    # What a reviewer says the bot SHOULD have said (Phase 06). Shown next to
+    # the original so the transcript still tells the truth about what happened.
+    corrected_content: str | None
     created_at: datetime
 
 

@@ -60,5 +60,6 @@ def to_message(message: Message) -> MessageOut:
         rating=message.rating,
         rating_note=message.rating_note,
         rated_at=message.rated_at,
+        corrected_content=message.corrected_content,
         created_at=message.created_at,
     )

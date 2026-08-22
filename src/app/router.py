@@ -21,6 +21,9 @@ from src.core.db import check_db
 from src.core.redis_client import check_redis
 from src.orders.router import router as orders_router
 from src.payments.router import router as payments_router
+from src.training.correction_router import router as correction_router
+from src.training.few_shot_router import router as few_shot_router
+from src.training.scenario_router import router as scenario_router
 from src.webhooks.haravan_router import router as haravan_webhook_router
 
 api_router = APIRouter()
@@ -38,6 +41,9 @@ api_router.include_router(channel_ops_router)
 api_router.include_router(preview_router)
 api_router.include_router(reconciliation_router)
 api_router.include_router(user_router)
+api_router.include_router(scenario_router)
+api_router.include_router(few_shot_router)
+api_router.include_router(correction_router)
 api_router.include_router(widget_router)
 api_router.include_router(orders_router)
 api_router.include_router(payments_router)
