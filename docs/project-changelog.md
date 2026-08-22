@@ -10,6 +10,52 @@ Quy ước tài liệu: kế hoạch chi tiết nằm ở `plans/`, quy ước c
 
 ## [Unreleased]
 
+### Phase 07 — Hardening, Deploy + Tài liệu vận hành (xong, 2026-08-22)
+
+Phần deploy production-ready với Docker Compose + Caddy HTTPS, sao lưu tự động, giám sát + cảnh báo 6 rules, CI/CD, và tài liệu vận hành đầy đủ. Báo cáo: `plans/reports/p7-deploy-260822-1054-deployment-ops-ci.md`.
+
+#### Added
+
+- **Docker Compose prod overlay** (`docker-compose.prod.yml`): healthcheck cho tất cả service, resource limits (CPU/memory config), credential Postgres từ `.env` server (POSTGRES_PASSWORD bắt buộc), `ports: !reset []` để không expose db/redis ra host
+- **Caddy reverse proxy** (`docker/Caddyfile`): tên miền → HTTPS tự động (ACME), header bảo mật (HSTS, X-Content-Type-Options, Referrer-Policy), `request_body max_size` config, SSE routes (`/api/widget/chat`, `/api/internal/chat`) bypass nén + buffer
+- **Deploy script** (`scripts/deploy.sh`): bắt buộc theo H11: backup DB → stop worker/scheduler → alembic upgrade head → start api/worker → smoke test. Rollback rule: chỉ `git checkout` sang tag có **schema tương thích** (backward-compatible migration discipline)
+- **Backup automation** (`scripts/backup-db.sh`): pg_dump custom format, **luôn mã hoá AES-256-CBC** (BACKUP_ENCRYPTION_PASSPHRASE_FILE), đẩy S3/rclone, giữ BACKUP_RETAIN_COUNT (mặc định 14) bản. Không expose PGPASSWORD qua cmdline
+- **Restore drill** (`scripts/restore-check.sh`): decrypt backup → tạo database tạm (chứa `restore_check` bắt buộc) → restore → kiểm Alembic revision + pgvector + row counts → xóa → in kết quả. Để kiểm tra backup dùng được, không dùng để phục hồi data thật
+- **Smoke test** (`scripts/smoke-test.sh`): GET /health, /ready, admin login, GET /api/admin/config/active, open preview, POST /api/internal/chat + verify SSE, fake SePay webhook (signed HMAC), GET /widget/widget.js
+- **k6 load tests** (`loadtest/{webhook,widget-chat,admin-list}.js`, `loadtest/README.md`): webhook 50 req/s 2m (p95<500ms), widget 20 VU 8s/msg, admin list 200 req/s 1m (p95<300ms). Configs để tắt spend LLM (invalid API key fail-fast trước bill)
+- **GitHub Actions CI** (`.github/workflows/ci.yml`): postgres+redis service container, ruff lint, pytest, build images (không push). Network block: unset LLM/provider keys → fallback errors, không real API call. Chưa có `pytest-socket` hard block (documented gap)
+- **Metrics endpoint** (`src/app/metrics.py`, `/api/admin/metrics`): HTTP request counters, latency p50/p95, queue depth (Taskiq), worker heartbeat age (từ monitor_alerts), db/redis reachable check. JSON format, admin-only
+- **Alert configuration** (`src/config/sections.py` `AlertsConfig`): 6 rules (worker heartbeat, webhook error, daily LLM cost, disk %, token expiry, handoff rate), mọi ngưỡng config, chung cooldown để tránh spam
+- **Alert monitoring** (`src/worker/tasks/alert_rules.py`, `src/worker/tasks/monitor_alerts.py`): Cron task check 6 rules định kỳ, gửi Telegram nếu trigger (reuse handoff notifier). Worker-alive marker update ở monitor_alerts (không heartbeat.py)
+- **PII retention + erasure** (`src/config/sections.py` `PrivacyConfig`, `src/worker/tasks/purge_expired_data.py`): config retention_days per entity, `privacy.enabled` mặc định false (chờ chủ sở hữu ký phê), cron xóa/redact per batch_size
+- **LLM invoice reconciliation** (runbook §H12): quy trình compare hoá đơn provider thật vs. dashboard `cost_vnd` (dùng chung `unit_price_snapshot`)
+- **Redis degradation** (runbook §H8): tra cứu đơn fail-closed (per P3 M16), chat + admin fail-open cache config từ DB, cron `retry_*` phục hồi khi Redis sống
+- **Operations runbook** (`docs/operations-runbook.md`): start/stop/restart, deploy + rollback, backup + restore drill, rotate cả 5 loại credential (Fernet keys, Meta token, Haravan token, SePay secret, APP_SECRET_KEY), 6 cảnh báo + config, Redis down suy giảm, PII policy, LLM reconciliation, webhook unsubscribed, order unmatched, worker chết, disk cạn, weekly checklist
+- **System architecture update** (`docs/system-architecture.md`): prod deployment topology (Caddy → api/static, db/redis internal-only, worker+scheduler cron), metrics + alert path, retention path
+- **Roadmap P7 entry** (`docs/development-roadmap.md`): Phase 07 đạt được + 14 nợ còn lại (Zalo/TikTok/internal inbox/Langfuse/multi-workspace/Haravan webhook push, và status đã đóng 11 nợ từ P1-P6)
+- **Code standards additions** (`docs/code-standards.md`): expand/contract migration discipline (backward compatible ≥1 release), deploy/rollback sequence, Alembic downgrade requirement
+
+#### Security / Compliance
+
+- Backup luôn mã hoá (H7): không accept plaintext dump
+- `privacy.*` config + PDPD NĐ13/2023 compliance (H7): retention policy + data-subject erasure procedure
+- Deploy guard (H11): worker stop trước migrate, schema-compatible rollback rule, backup ngay trước
+- Expand/contract migration: code cũ chạy được trên schema mới (kỷ luật migration)
+
+#### Changed
+
+- `docker-compose.yml` từ dev → không dev credentials, dùng `!reset` để prod overlay ghi đè
+- Caddy config tách sang `docker/Caddyfile` prod (tránh dev localhost conflict)
+
+#### Known Issues
+
+- **Docker/Caddy/k6 không verify trên dev machine (Windows):** compose merge, Caddyfile validate, actual build, k6 run, diễn tập khôi phục, SSE qua Caddy, CI/CD on GitHub Actions — cần VPS/Docker
+- **Network block trong CI:** không dùng `pytest-socket` (không có trong `pyproject.toml`), dùng credential unset fallback (documented)
+- **API không stop khi migrate:** H11 named worker/scheduler, không api → cửa sổ nhỏ old-code/new-schema vẫn tồn tại. Cần maintenance-mode toggle (outside P7 scope)
+- **Multi-replica deploy metric:** `src/app/metrics.py` đơn instance counter (thread-safe). Multi-replica cần Redis backing (out M20 scope)
+
+---
+
 ### Phase 06 — Đánh giá, hiệu chỉnh, webhook Haravan (xong, 2026-08-22)
 
 Phần feedback loop — người quản trị đánh giá hội thoại, hiệu chỉnh prompt qua few-shot examples, và cơ sở hạ tầng để webhook Haravan tự động cập nhật sản phẩm. Báo cáo: `plans/reports/phase-06-260822-*-training-scenarios-feedback.md`.

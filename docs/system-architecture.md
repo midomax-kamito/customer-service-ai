@@ -641,6 +641,66 @@ handoff_event
 
 ---
 
+## 13. Production Deployment (Phase 07)
+
+Chi tiết vận hành hằng ngày (deploy, backup, xoay credential, xử lý sự cố) nằm ở
+[`docs/operations-runbook.md`](operations-runbook.md). Phần dưới chỉ mô tả *hình dạng*
+của hệ thống khi chạy thật.
+
+### Topology
+
+```
+Internet (HTTPS 443)
+    ↓
+Caddy (reverse proxy + HTTPS auto, header bảo mật)
+    ├─ /              → admin build (React SPA)
+    ├─ /widget.js     → widget build
+    └─ /api/*         → api container (uvicorn)
+
+Internal network (Docker bridge):
+    api (8000)        ← DATABASE_URL → db (5432, pgdata volume)
+      ↓
+    Redis (6379, cache + rate limit + Taskiq queue)
+      ↓
+    worker (Taskiq consumer, 1 instance mặc định)
+      ├─ cron: sync catalog, backup, purge PII, monitor alerts
+      ├─ webhook retry (handoff, unanswered)
+      └─ → Haravan API (orders, catalog)
+      
+    scheduler (systemd-like taskiq runner, 1 instance)
+      └─ periodic jobs scheduled theo config
+```
+
+### File Config
+
+- `docker-compose.yml` (base, dev defaults)
+- `docker-compose.prod.yml` (overlay, prod overrides)
+- `docker/Caddyfile` (reverse proxy, HTTPS, SSE routes)
+
+### Key Production Settings
+
+- **DB/Redis:** NO host port mapping (`ports: !reset []`)
+- **All service:** restart policy `unless-stopped`, healthcheck
+- **Resource limits:** CPU/memory per service từ env var
+- **DATABASE_URL:** sinh từ POSTGRES_* env, không hardcode
+- **Credential:** từ `.env` server, không baked vào image
+
+---
+
+### Giám sát và retention
+
+- `GET /api/admin/metrics` (yêu cầu phiên admin) trả JSON: đếm request/lỗi/độ trễ trong
+  tiến trình, độ sâu hàng đợi Redis, tuổi heartbeat của worker, khả năng kết nối DB/Redis.
+  Xem `src/app/metrics.py`.
+- Cron `monitor_alerts` đánh giá 6 quy tắc cảnh báo theo `config.alerts.*` và gửi qua
+  `Notifier` của Phase 05. Xem `src/worker/tasks/alert_rules.py`.
+- Cron `purge_expired_data` xoá/ẩn dữ liệu quá hạn theo `config.privacy.*`
+  (mặc định `privacy.enabled=false`, chờ chủ hệ thống chốt). Xem
+  `src/worker/tasks/purge_expired_data.py`.
+- Ngưỡng, chu kỳ và cửa sổ retention đều là config — chi tiết thao tác ở runbook.
+
+---
+
 ## 14. Training Module (Phase 06)
 
 **Vị trí:** `src/training/`
@@ -854,7 +914,7 @@ def check_scenario_vs_config(scenario, config):
 
 ---
 
-## 13. Known Limitations
+## 15. Known Limitations
 
 1. **E2E dev mode (Bước 18)** chưa chạy — cần Meta app thật + HTTPS công khai.
 2. **Instagram Conversation Routing scope** chưa xác nhận từ tài liệu chính chủ.

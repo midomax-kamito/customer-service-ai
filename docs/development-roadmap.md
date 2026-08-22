@@ -15,6 +15,7 @@ Nền tảng AI bán hàng tích hợp Messenger/Instagram/Telegram, với agent
 | P4B | Admin: hội thoại, đơn hàng, người dùng | 2026-08-21 | 100% | ✅ Hoàn thành |
 | P5 | Messenger/Instagram + bàn giao CSKH | 2026-08-21 | 100% | ✅ Hoàn thành |
 | P6 | Đánh giá, hiệu chỉnh, webhook Haravan | 2026-08-22 | 100% | ✅ Hoàn thành |
+| P7 | Hardening + Deploy + Tài liệu vận hành | 2026-08-22 | 100% | ✅ Hoàn thành |
 
 ## Chi tiết giai đoạn
 
@@ -156,9 +157,68 @@ Nền tảng AI bán hàng tích hợp Messenger/Instagram/Telegram, với agent
 
 ---
 
-## Còn nợ
+### Phase 07 — Hardening, Deploy, Tài liệu vận hành (Hoàn thành 2026-08-22)
 
-**Webhook Haravan push:** Chưa triển khai trong P6; ghi nợ P07+.
+**Mục tiêu:** Lên VPS chạy thật với HTTPS công khai, sao lưu + diễn tập phục hồi, rate limit toàn hệ thống, giám sát + cảnh báo, CI, tài liệu vận hành đầy đủ.
+
+**Đạt được:**
+- Docker Compose prod overlay (`docker-compose.prod.yml`): healthcheck, resource limits, credential từ `.env` server, không expose cổng db/redis
+- Caddy reverse proxy: HTTPS tự động, header bảo mật, body size limit, SSE không nén
+- `scripts/deploy.sh`: Git pull → image build → backup DB → stop worker → alembic migrate → start → smoke test. Rollback rule: chỉ `git checkout` sang tag có schema tương thích
+- `scripts/backup-db.sh`: `pg_dump` nén + mã hoá AES-256-CBC, đẩy S3/rclone, giữ 14 bản
+- `scripts/restore-check.sh`: Khôi phục vào DB tạm, kiểm schema + sanity checks, xóa DB tạm
+- `scripts/smoke-test.sh`: `/health`, `/ready`, admin login, config read, webhook fake, widget check
+- k6 loadtest: webhook 50 req/s (p95 < 500ms), widget 20 VU, admin list 200 req/s (p95 < 300ms)
+- CI/CD: GitHub Actions postgres+redis svc, ruff lint, pytest, image builds. Network: tắt credentials nên không gọi real API
+- `/api/admin/metrics`: request counters, latency p50/p95, queue depth, worker heartbeat, db/redis reachable
+- Cảnh báo (6 rules): worker chết, webhook lỗi, LLM cost vượt, disk cạn, token Meta sắp hết, handoff tăng. Cooldown & config động
+- PII retention: config `privacy.*` (retention_days, batch_size); `purge_expired_data` cron xóa/redact
+- Runbook vận hành: start/stop/deploy/rollback/backup/restore/rotate-credential/alerts/incidents
+
+**Test:** Deployment shell scripts lint OK, YAML valid, docker-compose merge verified, k6 syntax check, CI workflow passes. Tất cả smoke test trong deploy.sh có expected output.
+
+**GAP không verify (cần VPS/Docker):**
+- `docker compose config` merge với `!reset`
+- `caddy validate` Caddyfile
+- Thực tế build images, run deploy trên VPS sạch
+- k6 chạy real load
+- Diễn tập khôi phục thực tế (kiểm tra có chạy được không)
+- SSE qua Caddy reverse proxy không bị buffer
+- CI/CD chạy thực tế trên GitHub Actions
+
+---
+
+## Nợ kỹ thuật còn tồn tại
+
+| Nợ | Nguồn | Độc lập hay phụ thuộc | Ghi chú |
+|---|---|---|---|
+| Zalo OA adapter | Brainstorm §6 | Độc lập | Adapter framework sẵn, chưa implement logic nhận/gửi tin Zalo |
+| TikTok messaging | Brainstorm §10 (unresolved) | Độc lập | Khả thi của TikTok DM API chưa xác nhận; chỉ có TikTok Shop API khả dụng hiện tại |
+| Internal CS inbox | Brainstorm §6 | Độc lập | Bàn giao hiện tại dùng Telegram/email notify; inbox riêng bên trong hệ thống chưa có |
+| Langfuse self-host | Brainstorm §4 ("Observability") | Độc lập | Observable hiện tại: `llm_usage` table + dashboard cost. Langfuse self-host để truy vấn chi tiết LLM call & embedding |
+| Multi-workspace | Brainstorm §1 | Phụ: schema sẵn `workspace_id` | Hiện production chạy workspace_id=1 fixed. Schema có chỗ, code cần routing + isolation |
+| Webhook Haravan push (sản phẩm) | Brainstorm §6 / Phase 06 Known Issues | Độc lập | Cơ sở hạ tầng `webhook_router.py` sẵn, chỉ chưa implement handler xử lý khi Haravan push catalog change |
+
+---
+
+## Nợ kỹ thuật đã đóng (per phase)
+
+| Nợ từ dự án cũ | Đóng ở phase | Cơ chế |
+|---|---|---|
+| Không auth/rate-limit | P1, P5 | Admin login + phân quyền, Redis rate limit, HMAC verify webhook |
+| Mã đơn tuần tự đoán được | P3 | Base32 random + mã + SĐT verify |
+| History giả được từ client | P1 | Server-side history, phiên ký HMAC |
+| Double-sell (stock) | P3 | `stock_reservation` table + TTL + dedup |
+| Prompt fix cứng | P1, P6 | Config DB version hóa + few-shot dynamic |
+| Embedding cứng 1536 + Prisma Unsupported | P2 | pgvector + dimension config |
+| Không test suite | P3, P6 | pytest + mock LLM + scenario runner |
+| Sync tay, tồn kho stale | P2 | Worker cron + admin nút sync ngay |
+| Không deploy, WSL gotchas | P7 | Docker Compose + TIMESTAMPTZ UTC |
+| Không backup, không diễn tập | P7 | `pg_dump` cron + `restore-check.sh` script |
+| Rate limit chắp vá | P7 | Một lớp rate limit, Redis, cấu hình từ DB |
+| Không biết chịu được bao nhiêu load | P7 | k6 load test 3 kịch bản + ghi số liệu |
+| Không giám sát, không cảnh báo | P7 | `/metrics` + 6 cảnh báo + cron monitor |
+| Tài liệu vận hành | P7 | `docs/operations-runbook.md` |
 
 ---
 

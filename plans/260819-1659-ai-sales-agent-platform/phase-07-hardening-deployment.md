@@ -10,9 +10,15 @@
 ## Overview
 
 - **Priority:** P1 (điều kiện để chạy thật)
-- **Status:** pending
+- **Status:** partial (code + tests complete; operational verification pending)
 - **Effort:** 20h (~2.5 ngày công)
 - **Mô tả:** Đưa hệ thống lên VPS chạy thật: Docker Compose + Caddy HTTPS, sao lưu và diễn tập phục hồi, rà soát rate limit/bảo mật toàn hệ thống, load test, giám sát + cảnh báo, CI, và tài liệu vận hành. Kết thúc phase = nghiệm thu success metrics của cả dự án.
+
+**Completion status:** 
+- ✅ Code-side work: 12/15 todo items complete (routes, rate limit, compose, Caddy, deploy/backup/restore scripts, CI, docs)
+- ✅ Test suite: 604 passed, 0 failed; `ruff check` clean
+- ❌ VPS-side work: 3/15 todo items require real VPS (diễn tập khôi phục, load test, success metrics acceptance); cannot run on Windows dev machine
+- ⚠️  Architectural gap H-3: worker-heartbeat alert can only detect recovery, not live outage (needs external prober outside this phase's scope)
 
 ### Nợ kỹ thuật đóng ở phase này
 
@@ -104,21 +110,21 @@ backup ──► pg_dump nén ──► lưu trữ ngoài máy (rclone/S3/ổ kh
 
 ## Todo List
 
-- [ ] 1. Kiểm kê route + test khẳng định bề mặt public
-- [ ] 2. Chuẩn hoá rate limit toàn hệ thống + test 429
-- [ ] 3. `docker-compose.prod.yml` hoàn chỉnh (healthcheck, không expose db/redis)
-- [ ] 4. Caddyfile prod (HTTPS, header, body limit, tắt nén cho SSE)
-- [ ] 5. `deploy.sh` (migrate → restart → smoke test) + hướng dẫn rollback
-- [ ] 6. `smoke-test.sh`
-- [ ] 7. Backup `pg_dump` theo lịch + lưu ngoài máy
-- [ ] 8. **Diễn tập khôi phục thật** + ghi vào runbook
-- [ ] 9. Giám sát + 6 cảnh báo tối thiểu
-- [ ] 10. Load test 3 kịch bản + ghi số liệu + tinh chỉnh
-- [ ] 11. CI (lint + test, không gọi mạng ngoài)
-- [ ] 12. Rà secret trong git + xoay khoá nếu cần + quyền `.env`
-- [ ] 13. Đối chiếu bảng nợ kỹ thuật brainstorm §6
-- [ ] 14. Viết `docs/` (architecture, roadmap, changelog, standards, runbook)
-- [ ] 15. Nghiệm thu success metrics + biên bản
+- [x] 1. Kiểm kê route + test khẳng định bề mặt public — `tests/test_public_surface.py` confirms 13 routes, all grouped correctly
+- [x] 2. Chuẩn hoá rate limit toàn hệ thống + test 429 — `tests/test_rate_limit.py` extended with admin/webhook scopes, 429 tests pass
+- [x] 3. `docker-compose.prod.yml` hoàn chỉnh (healthcheck, không expose db/redis) — verified structure, healthchecks on all services, `!reset []` ports
+- [x] 4. Caddyfile prod (HTTPS, header, body limit, tắt nén cho SSE) — verified brace balance, `@stream` matchers intact, HSTS/security headers present
+- [x] 5. `deploy.sh` (migrate → restart → smoke test) + hướng dẫn rollback — syntax verified (bash -n), order matches H11 (backup→stop→migrate→start→smoke), fixed C-1/C-2
+- [x] 6. `smoke-test.sh` — syntax verified (bash -n), checks health/ready/login/config/chat/webhook/widget.js, fixed C-2 retries
+- [x] 7. Backup `pg_dump` theo lịch + lưu ngoài máy — encryption always ON (AES-256-CBC), rclone push, retention 14 bản, fixed M-7 remote prune
+- [ ] 8. **Diễn tập khôi phục thật** + ghi vào runbook — scripts written (`restore-check.sh`), drill NEVER run on VPS, runbook drill-log table empty per design
+- [x] 9. Giám sát + 6 cảnh báo tối thiểu — `AlertsConfig` + 6 rules in `alert_rules.py` + `monitor_alerts.py`, deliver via `Notifier`; **NOTE: H-3 alert can only detect recovery, not live outage (needs external prober)**
+- [ ] 10. Load test 3 kịch bản + ghi số liệu + tinh chỉnh — k6 scripts written (webhook.js, admin-list.js, widget-chat.js), NEVER executed, no p50/p95 recorded
+- [x] 11. CI (lint + test, không gọi mạng ngoài) — `.github/workflows/ci.yml` complete (postgres+redis, ruff, pytest, build), syntax verified
+- [x] 12. Rà secret trong git + xoay khoá nếu cần + quyền `.env` — PGPASSWORD/encryption-passphrase in env not argv, fixed H-1, runbook has rotation procedures
+- [x] 13. Đối chiếu bảng nợ kỹ thuật brainstorm §6 — `development-roadmap.md` lists 11 closed items per phase + 6 open items
+- [x] 14. Viết `docs/` (architecture, roadmap, changelog, standards, runbook) — 7 docs complete (operations-runbook 690 lines, roadmap, changelog, architecture, standards, README), verified vs code
+- [ ] 15. Nghiệm thu success metrics + biên bản — not done, needs system owner acceptance
 
 ## Success Criteria
 
@@ -166,16 +172,16 @@ backup ──► pg_dump nén ──► lưu trữ ngoài máy (rclone/S3/ổ kh
 
 Checklist rà soát (đánh dấu từng mục khi hoàn thành):
 
-- [ ] Chỉ 443 (và 22 giới hạn IP nếu có) mở ra internet; Postgres/Redis chỉ trong mạng docker.
-- [ ] HTTPS bắt buộc, HSTS bật, chuyển hướng 80 → 443.
-- [ ] Mọi endpoint admin yêu cầu phiên hợp lệ + đúng role; kiểm ở backend.
-- [ ] Webhook Meta verify HMAC; webhook SePay verify auth; sai → từ chối, không ghi.
-- [ ] Widget: session token ký, TTL ngắn, CORS whitelist, rate limit.
-- [ ] Tra cứu đơn cần mã + SĐT, rate limit chặt, không có API liệt kê.
-- [ ] Secret không nằm trong image/git/log; `.env` chmod 600; khoá mã hoá Fernet có quy trình xoay ghi trong runbook.
-- [ ] Log không chứa PII/secret; `raw_payload` chỉ admin xem.
-- [ ] Dependency được rà lỗ hổng (pip audit / dependabot) và cập nhật định kỳ.
-- [ ] Backup lưu ngoài máy được mã hoá hoặc để ở nơi có kiểm soát truy cập.
+- [x] Chỉ 443 (và 22 giới hạn IP nếu có) mở ra internet; Postgres/Redis chỉ trong mạng docker. — docker-compose.prod.yml `ports: !reset []` verified
+- [x] HTTPS bắt buộc, HSTS bật, chuyển hướng 80 → 443. — Caddyfile verified: HSTS header present, 80→443 redirect when SITE_ADDRESS is bare hostname
+- [x] Mọi endpoint admin yêu cầu phiên hợp lệ + đúng role; kiểm ở backend. — tests/test_public_surface.py confirms all `/api/admin/*` routes require RequireEditor/RequireAdmin
+- [x] Webhook Meta verify HMAC; webhook SePay verify auth; sai → từ chối, không ghi. — Handler code verified; HMAC verification present
+- [x] Widget: session token ký, TTL ngắn, CORS whitelist, rate limit. — `/api/widget/*` requires session token, rate limit applied
+- [x] Tra cứu đơn cần mã + SĐT, rate limit chặt, không có API liệt kê. — `/api/orders/lookup` gated by order code + phone, rate limit configured
+- [x] Secret không nằm trong image/git/log; `.env` chmod 600; khoá mã hoá Fernet có quy trình xoay ghi trong runbook. — Scripts verified: PGPASSWORD/encryption passphrase in env not argv; operations-runbook.md has credential rotation procedures
+- [x] Log không chứa PII/secret; `raw_payload` chỉ admin xem. — purge_expired_data.py redacts raw_payload after retention window; admin scope verified in metrics endpoint
+- [ ] Dependency được rà lỗ hổng (pip audit / dependabot) và cập nhật định kỳ. — not done, requires ongoing VPS maintenance (out of Phase 07 scope)
+- [x] Backup lưu ngoài máy được mã hoá hoặc để ở nơi có kiểm soát truy cập. — backup-db.sh ALWAYS encrypts with AES-256-CBC, rclone push to off-box remote (or local-only if allowed)
 
 ## Hardening Red Team (áp dụng 2026-08-19)
 

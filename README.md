@@ -30,6 +30,21 @@ Kế hoạch triển khai đầy đủ: [`plans/260819-1659-ai-sales-agent-platf
 | Web widget | TypeScript build IIFE 1 file, không framework |
 | Deploy | Docker Compose + Caddy |
 
+## Production (VPS)
+
+Hướng dẫn vận hành, deploy, sao lưu, khôi phục, xoay credential, cảnh báo, xử lý sự cố nằm ở:
+
+**[`docs/operations-runbook.md`](docs/operations-runbook.md)**
+
+TL;DR:
+```bash
+scripts/deploy.sh          # Backup → Stop worker → Migrate → Start → Smoke test
+scripts/backup-db.sh       # Sao lưu mã hoá + đẩy S3
+scripts/restore-check.sh   # Diễn tập khôi phục vào DB tạm
+```
+
+---
+
 ## Chạy môi trường dev
 
 ```bash

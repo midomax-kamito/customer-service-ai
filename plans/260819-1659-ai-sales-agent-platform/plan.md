@@ -44,7 +44,7 @@ Deploy: Docker Compose + Caddy (HTTPS tự động) trên VPS
 | 4b | Admin mở rộng: Hội thoại+rating, Đơn hàng, Đối soát, Kênh, User | [phase-04-admin-portal-web-widget.md](./phase-04-admin-portal-web-widget.md) (Track B) · [phase-04b-remaining-user-api-and-admin-pages.md](./phase-04b-remaining-user-api-and-admin-pages.md) | 36h | **done (2026-08-21)** — backend đủ (hội thoại+rating, đơn+đối soát, user), 6 trang React đã lắp và kiểm tay trên trình duyệt. Báo cáo: `reports/phase-04b-260821-1411-user-api-and-admin-pages.md` |
 | 5 | Kênh Facebook/Instagram + bàn giao CSKH | [phase-05-meta-channels-handoff.md](./phase-05-meta-channels-handoff.md) | 24h | ✅ xong phần kỹ thuật (còn E2E dev mode) |
 | 6 | Vòng training + máy chạy kịch bản | [phase-06-training-loop-scenario-runner.md](./phase-06-training-loop-scenario-runner.md) | 24h | **done (2026-08-22)** — 560 tests PASS; load test concurrency + LLM thật chưa chạy (pending) |
-| 7 | Hardening + deployment | [phase-07-hardening-deployment.md](./phase-07-hardening-deployment.md) | 20h | pending |
+| 7 | Hardening + deployment | [phase-07-hardening-deployment.md](./phase-07-hardening-deployment.md) | 20h | **partial (2026-08-22)** — code/test complete (12/15 items, 604 tests pass); VPS verification pending (load test, drill, acceptance) |
 
 ## Phụ thuộc chính
 
@@ -117,6 +117,9 @@ Theo brainstorm §11 — nghiệm thu ở P7: config đổi không cần deploy 
 9. ~~**Haravan có sandbox không**~~ **TRẢ LỜI 2026-08-21: KHÔNG CÓ.** Verify đã tạo **đơn thật** `#10155` và `#10156` (850.000đ mỗi đơn) trên shop thật — cần huỷ tay trong admin Haravan. Mọi lần verify ghi dữ liệu về sau phải xin phép trước.
 10. **PDPD NĐ13/2023 — chính sách lưu trữ + xoá PII**: chu kỳ retention cho `conversation`/`order`/`payment_transaction`, quy trình data-subject erasure — chốt với chủ hệ thống, thiết kế ở P7 (mặc định retention là config, không fix cứng). (redteam security H7).
 11. **Tiên quyết Meta App Review** (làm ở P7 khi nộp — validate 2026-08-19 "dev mode trước, duyệt sau"): Privacy Policy URL + Data-Deletion callback URL. HTTPS công khai (subdomain/tunnel) vẫn cần từ tuần 1 vì webhook dev mode cũng đòi. Screencast dùng use case thật khi sản phẩm đã hoàn chỉnh. (redteam H13 + validate).
+12. **[P7] Cơ chế nạp env cho deploy.sh** (code review finding 2026-08-22): `deploy.sh` nên tự `source .env` trong script, hay yêu cầu runbook bắt buộc `set -a; . ./.env` trước khi gọi? Source trong script an toàn hơn (đúng mồi, không bị bash history lộ bí mật của shell cha) nhưng tất cả secret đều vào môi trường của shell deploy — trade-off giữa an toàn local vs toàn cầu. Hiện đã fix: `load_env_file()` nạp only-if-unset, runbook có hướng dẫn.
+13. **[P7, H-2] Chính sách xoá đơn đã thanh toán** (code review H-2 2026-08-22): xoá đơn `paid` trên `order_retention_days` có chấp nhận được không? Quy định lưu trữ chứng từ bán hàng ở Việt Nam có thể đòi lâu hơn 1825 ngày (>5 năm). Đây là câu hỏi pháp lý. Hiện `privacy.enabled = false` mặc định (tắt purge hoàn toàn) cho tới khi chủ hệ thống chốt.
+14. **[P7, H-3] Worker-heartbeat alert: live outage detection** (code review H-3 2026-08-22 + architectural gap): `monitor_alerts` là taskiq task, không chạy được khi worker chết. `check_worker_heartbeat` chỉ báo *khoảng trống sau khi recovery*, không phải live outage. Success Criterion "Tắt worker → cảnh báo phát ra trong ≤ 10 phút" **hiện KHÔNG ĐẠT**. Cần external prober (không auth) poll `/api/admin/metrics` field `worker_heartbeat_age_seconds` để phát hiện thực thời, hoặc đánh dấu tiêu chí là không ứng dụng. Chờ chủ hệ thống quyết sở hữu prober.
 
 ## Validation Log
 

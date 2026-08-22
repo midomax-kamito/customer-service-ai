@@ -681,6 +681,39 @@ CMD ["python", "-m", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "
 
 ---
 
+## Database Migration Discipline (Phase 07 H11)
+
+**Expand/Contract Principle:**
+
+Mọi migration PHẢI backward compatible với code một release trước (lúc code chạy version N-1, schema đã ở version N).
+
+**Cụ thể:**
+- **Add column:** Phải có DEFAULT hoặc nullable (`NULL`). Nếu `NOT NULL` bắt buộc, để nullable một release rồi mới `NOT NULL` ở release sau.
+- **Drop column/table:** Không xóa ngay. Drop ở release N+1 sau khi code N không còn đọc nó.
+- **Rename column:** Tạo cột mới → code đọc cả hai → drop cột cũ (3 bước qua 2 release).
+- **Change type:** Nguy hiểm, thường cần cột intermediate.
+
+**Downgrade:** Mọi migration phải có `downgrade()` (có thể `raise NotImplementedError("complex downgrade")`, nhưng phải có).
+
+---
+
+## Deployment Sequence (Phase 07 H11)
+
+**Bắt buộc thứ tự** (script `scripts/deploy.sh`):
+
+1. **Backup DB** → file `.dump.enc` mã hoá
+2. **Stop worker + scheduler** (tránh cửa sổ old-code/new-schema ghi dữ liệu lệch)
+3. **Alembic upgrade head** (chạy migration)
+4. **Start api + worker + scheduler**
+5. **Smoke test** → check health, admin, webhook, widget
+
+**Rollback rule:**
+
+- `git checkout <tag>` chỉ an toàn nếu tag đó có **schema COMPATIBLE** với DB hiện tại (backward compatible).
+- Nếu migration không BC (breaking change), `git checkout` sẽ crash → **KHÔNG DÙNG**, khôi phục từ backup thay vì.
+
+---
+
 ## Security Checklist
 
 - [ ] Không hardcode credential (database, API key, tokens)
@@ -693,6 +726,22 @@ CMD ["python", "-m", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "
 - [ ] XSS: không dùng `innerHTML`, dùng `textContent` hoặc JSX
 - [ ] Rate limit: fail-closed, từ config
 - [ ] Error message: không lộ detail nội bộ (generic message cho client)
+- [ ] Backup mã hoá: không accept plaintext dump
+- [ ] Credential: không lộ qua `ps aux` hoặc log
+
+---
+
+## Shell Script Standards (Phase 07)
+
+**Deploy scripts** (`scripts/*.sh`):
+
+- `set -euo pipefail` ở đầu: fail fast, undefined var error, pipe fail
+- Absolute path: `cd $(dirname "$0")` rồi dùng `pwd` → `SCRIPT_DIR`, `REPO_ROOT`
+- Error handling: `trap` cleanup trước khi exit
+- Credentials: không qua command-line arg (dùng env var / file), dùng `trap` xóa plaintext tạm
+- Backup passphrase: đọc từ file (`BACKUP_ENCRYPTION_PASSPHRASE_FILE`), không từ biến env plain
+- Output: lỗi → stderr, kết quả final → stdout (cho script cha capture)
+- Comment: header explain quy tắc (ví dụ H11 thứ tự bắt buộc)
 
 ---
 
