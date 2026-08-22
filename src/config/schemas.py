@@ -22,6 +22,7 @@ from src.config.sections import (
     RuntimeConfig,
     SyncConfig,
     TokenSavingConfig,
+    TrainingConfig,
 )
 
 
@@ -40,6 +41,7 @@ class AgentConfig(BaseModel):
     payment: PaymentConfig = Field(default_factory=PaymentConfig)
     handoff: HandoffConfig = Field(default_factory=HandoffConfig)
     channels: ChannelsConfig = Field(default_factory=ChannelsConfig)
+    training: TrainingConfig = Field(default_factory=TrainingConfig)
     sync: SyncConfig = Field(default_factory=SyncConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
@@ -53,7 +55,10 @@ class AgentConfig(BaseModel):
         """
         missing = [
             model_id
-            for model_id in (self.llm.model, self.llm.summary_model)
+            # `training.scenario_model` is in here for the same reason: a
+            # scenario run is real spend, and costing it at zero would make the
+            # runner look free on the very screen that exists to price it.
+            for model_id in (self.llm.model, self.llm.summary_model, self.training.scenario_model)
             if model_id and model_id not in self.pricing.models
         ]
         if missing:

@@ -210,6 +210,10 @@ def build_default_config() -> AgentConfig:
                 "dim": DEFAULT_EMBEDDING_DIM,
                 "batch_size": 64,
             },
+            # Phase 06. `scenario_model` is the summary model, which is the
+            # cheapest entry in the price sheet above; everything else stays at
+            # the schema default until someone measures a reason to move it.
+            "training": {"scenario_model": DEFAULT_SUMMARY_MODEL},
             "sync": {"page_size": 50},
             "token_saving": {
                 "handoff_keywords": HANDOFF_KEYWORDS,

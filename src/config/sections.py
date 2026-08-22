@@ -152,7 +152,13 @@ class BudgetConfig(SectionModel):
     over_budget_action: str = Field("handoff", pattern="^(continue|handoff|block)$")
     # C2: preview and scenario conversations spend against their own ceiling, so
     # a runaway test cannot silence the bot for real customers.
-    sandbox_daily_token_budget: int = Field(200_000, ge=0)
+    #
+    # Sized for a full Phase 06 sweep: 20 scenarios x ~40k tokens is roughly
+    # 800k, and this is a DAILY ceiling shared by every sandbox conversation on
+    # a channel. At the old 200k a single sweep exhausted it part-way through and
+    # the remaining scenarios were handed off by the budget guard — which the
+    # publish screen then read as prompt regressions.
+    sandbox_daily_token_budget: int = Field(3_000_000, ge=0)
 
 
 class OrdersConfig(SectionModel):
@@ -261,6 +267,66 @@ class RuntimeConfig(SectionModel):
                 "runtime.conversation_lock_renew_seconds phải nhỏ hơn conversation_lock_ttl_seconds"
             )
         return self
+
+
+class TrainingConfig(SectionModel):
+    """Phase 06: teaching the bot from corrections, and testing it with scenarios.
+
+    Every number here is a spending decision. Few-shot examples ride along in
+    EVERY prompt once enabled, and a scenario run pays a model to play both sides
+    of a conversation — so the ceilings are config an operator can lower without
+    a deploy, and `few_shot_enabled=false` is the whole rollback plan.
+    """
+
+    few_shot_enabled: bool = True
+    # Small on purpose: examples are charged on every turn, and past three the
+    # model starts imitating the examples instead of answering the question.
+    few_shot_top_k: int = Field(3, ge=0, le=20)
+    # Same calibration story as `rag.min_similarity`, and the same caveat: this
+    # only drops noise, it cannot separate a good example from a bad one.
+    few_shot_min_similarity: float = Field(0.32, ge=0.0, le=1.0)
+    # Ceiling on the example block. Counted inside `rag.max_context_chars`, and
+    # trimmed BEFORE the catalogue block when the two do not both fit — the
+    # catalogue is what stops the bot inventing products, so it wins.
+    few_shot_max_chars: int = Field(1500, ge=0, le=20000)
+
+    # Empty falls back to `llm.summary_model`, then `llm.model`. The simulated
+    # customer says one short sentence at a time and needs no reasoning budget,
+    # so the cheapest model in the sheet is the right one.
+    scenario_model: str = ""
+    # Low, not zero: an identical customer every run hides flakiness rather than
+    # removing it, but a chatty one makes assertions unrepeatable.
+    scenario_temperature: float = Field(0.2, ge=0.0, le=2.0)
+    scenario_max_output_tokens: int = Field(256, ge=32, le=4096)
+    scenario_default_max_turns: int = Field(8, ge=1, le=50)
+    # Hard ceiling a scenario definition may not exceed, whatever an editor types.
+    scenario_turn_limit: int = Field(20, ge=1, le=100)
+    # Per-run ceilings (PER SCENARIO, not per batch — a 20-scenario sweep can
+    # cost 20x this). BOTH are checked after every turn; whichever is hit first
+    # ends the run with `aborted_budget`, which is a result, not an error.
+    #
+    # SIZED, not guessed: 8 turns x 2 model calls, with a RAG context of a few
+    # thousand tokens each, lands around 40k. The previous 200k default was
+    # larger than `budget.sandbox_daily_token_budget` itself, so one run could
+    # exhaust the whole day's sandbox allowance and every later run in the sweep
+    # would be handed off by the budget guard and recorded as a FAILURE — a
+    # regression warning on the publish screen that nothing was actually wrong
+    # with.
+    scenario_budget_tokens: int = Field(50_000, ge=0)
+    scenario_budget_vnd: float = Field(5_000.0, ge=0)
+    # One worker process, so this is how many scenarios share it. Above ~4 the
+    # runs mostly wait on the same provider rate limit.
+    scenario_concurrency: int = Field(2, ge=1, le=16)
+    # How long a run may sit in each state before the recovery sweep closes it.
+    # Two windows, not one: a run that has STARTED (it has a conversation) is
+    # stuck if it has not finished within the hour, while a run still QUEUED
+    # behind a busy worker is simply waiting, and killing it at the same cutoff
+    # cancelled work that had done nothing wrong.
+    scenario_stale_run_hours: int = Field(1, ge=1, le=72)
+    scenario_queued_run_hours: int = Field(6, ge=1, le=168)
+    # `llm_judge` sends a transcript to the provider to be scored on wording. Off
+    # by default: it costs money, it is not reproducible, and its verdict is soft.
+    llm_judge_enabled: bool = False
 
 
 class LimitsConfig(SectionModel):

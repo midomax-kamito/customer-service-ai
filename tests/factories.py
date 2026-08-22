@@ -92,6 +92,9 @@ def build_config(**overrides) -> AgentConfig:
     payload["llm"]["model"] = FAKE_MODEL_NAME
     payload["llm"]["summary_model"] = FAKE_MODEL_NAME
     payload["pricing"]["models"] = {FAKE_MODEL_NAME: fake_price_entry()}
+    # The simulated customer in a scenario run goes through the same gateway
+    # override, so it has to name the same (priced) fake model.
+    payload["training"]["scenario_model"] = FAKE_MODEL_NAME
     payload["payment"]["account_number"] = "0123456789"
     payload["payment"]["bank_code"] = "MBBank"
 
