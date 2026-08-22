@@ -54,6 +54,25 @@ def _envelope(code: str, message: str, status_code: int) -> JSONResponse:
     )
 
 
+def _serialisable_errors(errors) -> list[dict]:
+    """Pydantic's error list, minus the parts that cannot be JSON encoded.
+
+    When a field validator raises `ValueError` — which is how every business rule
+    in `AgentConfig` and in the training schemas reports a bad value — Pydantic
+    puts the EXCEPTION OBJECT itself in `ctx["error"]`. `json.dumps` cannot
+    encode that, so the 422 turned into a 500 and the caller was told "Lỗi hệ
+    thống" for their own typo. `input` is dropped too: it echoes back whatever
+    was posted, which on some endpoints is a credential.
+
+    `loc` and `msg` survive, because those are what the admin form uses to put
+    the message on the offending field.
+    """
+    return [
+        {key: value for key, value in error.items() if key in ("type", "loc", "msg")}
+        for error in errors
+    ]
+
+
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
@@ -72,7 +91,7 @@ def register_error_handlers(app: FastAPI) -> None:
                 "error": {
                     "code": "validation_error",
                     "message": "Dữ liệu gửi lên không hợp lệ",
-                    "details": exc.errors(),
+                    "details": _serialisable_errors(exc.errors()),
                 }
             },
         )
