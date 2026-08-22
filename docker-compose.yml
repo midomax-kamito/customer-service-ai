@@ -12,7 +12,13 @@ services:
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U csai -d csai"]
+      # Uses the same POSTGRES_USER/POSTGRES_DB the container was started
+      # with (falling back to the dev defaults above) rather than the literal
+      # "csai" — the prod overlay makes user/db configurable via .env but
+      # does not override this healthcheck, so a hardcoded value here would
+      # silently degrade to a weaker "is some server reachable" check in
+      # production whenever those vars differ from the dev default.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-csai} -d ${POSTGRES_DB:-csai}"]
       interval: 5s
       timeout: 3s
       retries: 10

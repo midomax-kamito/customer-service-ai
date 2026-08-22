@@ -1,6 +1,24 @@
 # Production reverse proxy. Caddy obtains and renews TLS certificates
-# automatically; set SITE_ADDRESS to the public hostname.
+# automatically (ACME/Let's Encrypt) for SITE_ADDRESS as long as it is a bare
+# hostname (no scheme, no port) — that is what makes Caddy also bind :80 and
+# answer it with a 301 to :443 automatically, with no separate site block
+# needed here. Point DNS at this host before first start: the ACME HTTP-01
+# challenge has to reach port 80 from the internet.
+#
+# Streaming routes — no compression, no response buffering, `flush_interval -1`
+# — are exactly the two paths matched by @stream below:
+#   * /api/widget/chat    (public widget chat, SSE)
+#   * /api/internal/chat  (admin preview chat, SSE)
+# Any new SSE route must be added to BOTH matchers or it silently gets
+# buffered by `encode` and gzip'd into uselessness.
 {$SITE_ADDRESS} {
+	# Reject oversized bodies before they reach the API. Configurable per
+	# deployment (widget messages are small; admin catalog/KB uploads are not)
+	# via MAX_REQUEST_BODY_SIZE in the server .env — see docker-compose.prod.yml.
+	request_body {
+		max_size {$MAX_REQUEST_BODY_SIZE:2MB}
+	}
+
 	# Compression is ON for ordinary responses and OFF for the streaming ones.
 	#
 	# This is not a tuning choice. gzip buffers before it emits, and buffering a

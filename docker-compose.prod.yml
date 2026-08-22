@@ -1,40 +1,128 @@
 # Production overlay:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-# Data stores are no longer published to the host; Caddy terminates TLS.
+#
+# `!reset []` (Compose Specification merge override, requires Docker Compose
+# CLI v2.24+) REPLACES the base file's list instead of the default behaviour for
+# list-valued keys like `ports`, which is to CONCATENATE the two lists. Without
+# `!reset` here, the dev host-port mappings from docker-compose.yml would still
+# be published alongside anything (or nothing) added below — verified by reading
+# the Compose Specification merge rules, not by running `docker compose config`
+# (Docker is not installed on this machine; see the phase report for what could
+# not be exercised).
+#
+# Postgres/redis credentials and the app's own DATABASE_URL are pulled from the
+# server's `.env` here rather than left as the "csai:csai" dev default baked
+# into docker-compose.yml — POSTGRES_PASSWORD is mandatory (`:?`) so `docker
+# compose up` refuses to start with the dev password in a production stack.
 services:
   db:
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-csai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server .env before deploying}
+      POSTGRES_DB: ${POSTGRES_DB:-csai}
     ports: !reset []
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${DB_CPU_LIMIT:-1.0}"
+          memory: "${DB_MEMORY_LIMIT:-1G}"
 
   redis:
     ports: !reset []
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${REDIS_CPU_LIMIT:-0.5}"
+          memory: "${REDIS_MEMORY_LIMIT:-256M}"
 
   api:
     ports: !reset []
     restart: unless-stopped
     volumes: !reset []
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-csai}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server .env before deploying}@db:5432/${POSTGRES_DB:-csai}
     command: ["uvicorn", "src.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "${API_CPU_LIMIT:-1.0}"
+          memory: "${API_MEMORY_LIMIT:-512M}"
 
   worker:
     restart: unless-stopped
     volumes: !reset []
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-csai}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server .env before deploying}@db:5432/${POSTGRES_DB:-csai}
     command: ["taskiq", "worker", "src.worker.broker:broker", "src.worker.tasks"]
+    # `python:3.12-slim` ships no `ps`/`pgrep` (procps is not installed and this
+    # phase does not own the Dockerfiles to add it), so liveness is read straight
+    # from /proc: is a process whose cmdline contains "taskiq worker" alive.
+    # This is a process-liveness check, not the >10-minute task-heartbeat alert
+    # required by phase step 9 (owned by another phase task, backed by
+    # Postgres/Redis state) — the two are complementary, not the same signal.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import os,sys\ndef alive(tag):\n    for p in os.listdir('/proc'):\n        if not p.isdigit():\n            continue\n        try:\n            with open(f'/proc/{p}/cmdline','rb') as fh:\n                cmd = fh.read()\n        except OSError:\n            continue\n        if b'taskiq' in cmd and tag in cmd:\n            return True\n    return False\nsys.exit(0 if alive(b'worker') else 1)\n\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "${WORKER_CPU_LIMIT:-1.0}"
+          memory: "${WORKER_MEMORY_LIMIT:-512M}"
 
   scheduler:
     restart: unless-stopped
     volumes: !reset []
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-csai}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server .env before deploying}@db:5432/${POSTGRES_DB:-csai}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import os,sys\ndef alive(tag):\n    for p in os.listdir('/proc'):\n        if not p.isdigit():\n            continue\n        try:\n            with open(f'/proc/{p}/cmdline','rb') as fh:\n                cmd = fh.read()\n        except OSError:\n            continue\n        if b'taskiq' in cmd and tag in cmd:\n            return True\n    return False\nsys.exit(0 if alive(b'scheduler') else 1)\n\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "${SCHEDULER_CPU_LIMIT:-0.5}"
+          memory: "${SCHEDULER_MEMORY_LIMIT:-256M}"
 
   # In production the build always runs: `docker compose up` must produce a
   # working UI without anyone remembering a profile flag.
   frontend:
     profiles: !reset []
     restart: "no"
+    deploy:
+      resources:
+        limits:
+          cpus: "${FRONTEND_BUILD_CPU_LIMIT:-2.0}"
+          memory: "${FRONTEND_BUILD_MEMORY_LIMIT:-1G}"
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS}
+      # Read by docker/Caddyfile's `request_body { max_size ... }`. Default
+      # matches the widget chat payload budget plus headroom, not a guess.
+      MAX_REQUEST_BODY_SIZE: ${MAX_REQUEST_BODY_SIZE:-2MB}
     ports:
       - "80:80"
       - "443:443"
@@ -45,11 +133,24 @@ services:
       - caddy_config:/config
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
       # Not `service_healthy`: the build container exits on purpose once the
       # assets are copied, so Caddy waits for it to COMPLETE.
       frontend:
         condition: service_completed_successfully
+    # Caddy's admin API listens on 127.0.0.1:2019 inside the container by
+    # default; a 200 there proves the config loaded and the process is serving.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "${CADDY_CPU_LIMIT:-1.0}"
+          memory: "${CADDY_MEMORY_LIMIT:-256M}"
 
 volumes:
   caddy_data:
