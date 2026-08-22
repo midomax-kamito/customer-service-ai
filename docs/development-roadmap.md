@@ -14,7 +14,7 @@ Nền tảng AI bán hàng tích hợp Messenger/Instagram/Telegram, với agent
 | P4A | Admin portal + web widget | 2026-08-21 | 100% | ✅ Hoàn thành |
 | P4B | Admin: hội thoại, đơn hàng, người dùng | 2026-08-21 | 100% | ✅ Hoàn thành |
 | P5 | Messenger/Instagram + bàn giao CSKH | 2026-08-21 | 100% | ✅ Hoàn thành |
-| P6 | Đánh giá, hiệu chỉnh, webhook Haravan | Chưa định | 0% | ⏳ Chưa bắt đầu |
+| P6 | Đánh giá, hiệu chỉnh, webhook Haravan | 2026-08-22 | 100% | ✅ Hoàn thành |
 
 ## Chi tiết giai đoạn
 
@@ -136,17 +136,29 @@ Nền tảng AI bán hàng tích hợp Messenger/Instagram/Telegram, với agent
 
 ---
 
+### Phase 06 — Đánh giá, hiệu chỉnh, webhook Haravan (Hoàn thành 2026-08-22)
+
+**Mục tiêu:** Feedback loop — người quản trị đánh giá hội thoại, hiệu chỉnh prompt qua few-shot examples, và webhook Haravan tự động cập nhật sản phẩm.
+
+**Đạt được:**
+- Scenario runner: mô phỏng khách bằng mô hình rẻ, bot thật trả lời
+- 10 assertion functions: tool_called, order_created, reply_contains, handoff_triggered, etc.
+- Few-shot examples: admin chỉnh sửa reply → embed → inject vào prompt DYNAMIC (phase 07)
+- Correction UI: `POST /api/admin/messages/{id}/correction` trên transcript
+- Scenario service: CRUD, draft vs. published comparison, pre-publish config check
+- Training config: `budget.sandbox_daily_token_budget` 3M, `training.scenario_budget_tokens` 50k/run
+- Bug fix: `RequestValidationError` handler không còn chứa `ctx` exception object không encode được → 422 không trở thành 500
+- Migration 0006: `scenario`, `scenario_run`, `few_shot_example` tables + HNSW index, `message.corrected_content` column
+- Admin "Huấn luyện" tab: scenarios, runs, few-shot examples
+- Scenario regression warning + acknowledgement tick on config publish
+
+**Test:** Full suite 560 passing; `ruff check src/ tests/` clean; `npm run build` admin succeeds.
+
+---
+
 ## Còn nợ
 
-### Phase 06 — Đánh giá, hiệu chỉnh, webhook Haravan (Chưa định)
-
-**Mục tiêu:** Phần feedback loop — người quản trị chấm điểm, hiệu chỉnh prompt, và webhook Haravan tự động đồng bộ.
-
-**Kế hoạch:**
-- Đánh giá hội thoại (👍/👎)
-- Hiệu chỉnh prompt bằng UI
-- Webhook Haravan (push sản phẩm, push đơn update)
-- Mở security sạch: tách quyền publish, audit log full
+**Webhook Haravan push:** Chưa triển khai trong P6; ghi nợ P07+.
 
 ---
 

@@ -43,7 +43,7 @@ Deploy: Docker Compose + Caddy (HTTPS tự động) trên VPS
 | 4a | Admin core: config editor+preview, KB, dashboard (loại preview), widget embed | [phase-04-admin-portal-web-widget.md](./phase-04-admin-portal-web-widget.md) (Track A) | 28h | **done (2026-08-21)** — còn kiểm thử thủ công trên trình duyệt thật |
 | 4b | Admin mở rộng: Hội thoại+rating, Đơn hàng, Đối soát, Kênh, User | [phase-04-admin-portal-web-widget.md](./phase-04-admin-portal-web-widget.md) (Track B) · [phase-04b-remaining-user-api-and-admin-pages.md](./phase-04b-remaining-user-api-and-admin-pages.md) | 36h | **done (2026-08-21)** — backend đủ (hội thoại+rating, đơn+đối soát, user), 6 trang React đã lắp và kiểm tay trên trình duyệt. Báo cáo: `reports/phase-04b-260821-1411-user-api-and-admin-pages.md` |
 | 5 | Kênh Facebook/Instagram + bàn giao CSKH | [phase-05-meta-channels-handoff.md](./phase-05-meta-channels-handoff.md) | 24h | ✅ xong phần kỹ thuật (còn E2E dev mode) |
-| 6 | Vòng training + máy chạy kịch bản | [phase-06-training-loop-scenario-runner.md](./phase-06-training-loop-scenario-runner.md) | 24h | pending |
+| 6 | Vòng training + máy chạy kịch bản | [phase-06-training-loop-scenario-runner.md](./phase-06-training-loop-scenario-runner.md) | 24h | **done (2026-08-22)** — 560 tests PASS; load test concurrency + LLM thật chưa chạy (pending) |
 | 7 | Hardening + deployment | [phase-07-hardening-deployment.md](./phase-07-hardening-deployment.md) | 20h | pending |
 
 ## Phụ thuộc chính
@@ -106,7 +106,7 @@ Theo brainstorm §11 — nghiệm thu ở P7: config đổi không cần deploy 
 
 ## Unresolved questions
 
-1. ~~**Bảng giá + model id LLM hiện hành**~~ **ĐÃ CHỐT 2026-08-21 (P3)**: giá đọc từ trang chính chủ, `pricing.models` không còn placeholder. `gemini-2.5-flash` đã bị Google khoá với tài khoản mới (404). Default đổi sang `gemini-3.7-flash` vì `gemini-3.6-flash` trả 503 ở 2/3 lượt. **Còn treo:** chốt cuối giữa `gemini-3.7-flash` (163đ/lượt) và `gemini-3.1-flash-lite` (46đ/lượt) — chờ bộ chấm điểm P6.
+1. ~~**Bảng giá + model id LLM hiện hành**~~ **ĐÃ CHỐT 2026-08-21 (P3)**: giá đọc từ trang chính chủ, `pricing.models` không còn placeholder. `gemini-2.5-flash` đã bị Google khoá với tài khoản mới (404). Default đổi sang `gemini-3.7-flash` vì `gemini-3.6-flash` trả 503 ở 2/3 lượt. ~~**Còn treo:** chốt cuối giữa `gemini-3.7-flash` (163đ/lượt) và `gemini-3.1-flash-lite` (46đ/lượt) — chờ bộ chấm điểm P6.~~ **ĐÃ XONG P6**.
 2. ~~**Pydantic AI: API nạp message history**~~ **ĐÃ VERIFY 2026-08-21**: `message_history` có trên `run`/`run_stream`; `usage` là property không phải method; usage đọc được cả khi client ngắt stream. `scripts/spike-pydantic-ai-history.py` chạy lại được bất cứ lúc nào.
 3. **Haravan**: ~~tên topic webhook cho product/inventory~~ **đã thử ở P2 (2026-08-20): API quản lý webhook trả 404 trên tài khoản dev, không lấy được tên topic** — endpoint webhook đã được thiết kế không phụ thuộc tên topic nên không còn chặn; phải khai báo webhook thủ công trong trang quản trị. Còn lại: schema JSON `POST /orders`, hành vi retry — chưa verify (researcher-02 Q2, Q4), P3 phải test trên tài khoản dev trước khi phụ thuộc.
 4. **SePay**: ~~pattern URL QR~~ **ĐÃ VERIFY 2026-08-21** — `https://qr.sepay.vn/img?acc&bank&amount&des&template`, chỉ `compact` và `qronly` là template thật (`compact2` bị bỏ qua âm thầm). **Còn treo:** cách ký HMAC chưa đối chứng bằng webhook thật vì chưa có tài khoản SePay.

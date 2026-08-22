@@ -641,9 +641,224 @@ handoff_event
 
 ---
 
+## 14. Training Module (Phase 06)
+
+**Vị trí:** `src/training/`
+
+### 14.1 Scenario Runner
+
+**File:** `scenario_runner.py`, `scenario_turn.py`, `simulated_customer.py`
+
+```python
+async def run_scenario(scenario: Scenario, config_version: ConfigVersion):
+    """
+    Simulate customer (cheap model) + real bot (production orchestrator)
+    Một conversation sandbox, mỗi turn:
+    1. Simulated customer generates next message
+    2. Orchestrator answers (real pipeline)
+    3. Check assertions
+    4. Track token + VND spent
+    5. Abort if budget exceeded
+    """
+    for turn in scenario.turns:
+        customer_msg = await simulated_customer.generate_next(
+            conversation_history,
+            scenario.goal
+        )
+        
+        # Real bot
+        async for event in orchestrate(
+            conversation=conversation,
+            user_message=customer_msg,
+            config_version=config_version,
+        ):
+            if event.type == "token":
+                spent_tokens += event.count
+                spent_vnd += calculate_cost(event.count, config)
+            
+            # Abort if budget exceeded
+            if spent_vnd > config.training.scenario_budget_tokens:
+                return RunResult(status="aborted_budget")
+        
+        # Run assertions
+        for assertion in scenario.assertions:
+            if not assertion.check(conversation):
+                return RunResult(status="failed", failed_assertion=assertion.name)
+    
+    return RunResult(status="passed")
+```
+
+### 14.2 Assertions (10 functions)
+
+**File:** `assertions.py`
+
+```python
+# Registry
+assertion_registry = {
+    "tool_called": tool_called,           # (name: str) → bool
+    "tool_not_called": tool_not_called,   # (name: str) → bool
+    "order_created": order_created,       # () → bool
+    "order_count_equals": order_count_equals,   # (count: int) → bool
+    "order_total_equals": order_total_equals,   # (amount: float) → bool
+    "reply_contains": reply_contains,     # (text: str) → bool
+    "reply_not_contains": reply_not_contains,   # (text: str) → bool
+    "max_sentences": max_sentences,       # (count: int) → bool
+    "handoff_triggered": handoff_triggered,     # () → bool
+    "no_price_outside_catalog": no_price_outside_catalog,  # () → bool
+}
+```
+
+Mỗi function:
+- Không gọi LLM
+- Não gọi network (pure logic)
+- CI-runnable
+
+### 14.3 Few-shot Examples
+
+**File:** `few_shot_service.py`
+
+**Flow:**
+```
+1. Admin chỉnh sửa bot reply trong transcript
+   → POST /api/admin/messages/{id}/correction
+   → save to message.corrected_content
+
+2. Admin mark "use as few-shot"
+   → embed text
+   → store in few_shot_example table
+
+3. Runtime (orchestrator):
+   - Embed user message
+   - Search few_shot_example by similarity (top-k)
+   - Inject vào prompt DYNAMIC block
+   - Format: <<<DATA [few_shot_examples] DATA>>>
+```
+
+**Prompt structure:**
+```
+1. Hard rules (system rules, not negotiable)
+2. Static context (catalog, KB, payment info)
+3. <<< Few-shot examples (from few_shot_example, top-k by embedding) >>>
+4. <<< Catalog products >>>
+5. User message + history
+```
+
+### 14.4 Scenario Service
+
+**File:** `scenario_service.py`
+
+```python
+class Scenario(Base):
+    id: int
+    workspace_id: int
+    name: str
+    description: str
+    goal: str              # What the scenario tests
+    
+    # Dynamic scenario (system generates turns) or static (pre-defined)
+    turns: list[ScenarioTurn]
+    assertions: list[AssertionConfig]
+    
+    config_version_snapshot: dict  # Config state when created
+    is_published: bool
+    published_at: datetime
+    
+    created_at: datetime
+    updated_at: datetime
+```
+
+**API endpoints:**
+- `GET /api/admin/training/scenarios` — list
+- `POST /api/admin/training/scenarios` — create
+- `GET /api/admin/training/scenarios/{id}` — detail (compare draft vs. published)
+- `PATCH /api/admin/training/scenarios/{id}` — update (draft only)
+- `POST /api/admin/training/scenarios/{id}/publish` — publish (config check + acknowledge)
+- `DELETE /api/admin/training/scenarios/{id}` — delete (draft only)
+
+### 14.5 Scenario Run History
+
+**File:** `models.py` (ScenarioRun table)
+
+```python
+class ScenarioRun(Base):
+    id: int
+    scenario_id: int
+    config_version_id: int  # Which config version was tested
+    
+    status: str  # "running" / "passed" / "failed" / "aborted_budget"
+    
+    tokens_used: int
+    cost_vnd: float
+    
+    failed_assertion_name: str  # Only if status="failed"
+    
+    started_at: datetime
+    completed_at: datetime
+```
+
+**Batch runner:**
+- `POST /api/admin/training/runs/batch` — run all scenarios
+- `GET /api/admin/training/runs` — list history
+- Cron task H8: sweep stale runs, clean old conversation
+
+### 14.6 Correction Router
+
+**File:** `correction_router.py`
+
+```python
+@router.post("/api/admin/messages/{message_id}/correction")
+async def record_correction(
+    message_id: int,
+    corrected_content: str,
+    mark_for_training: bool = False,
+):
+    """
+    Save corrected bot reply.
+    Optionally mark to embed + few-shot later.
+    """
+    message = db.query(Message).get(message_id)
+    message.corrected_content = corrected_content
+    
+    if mark_for_training:
+        # Emit event for async embedding
+        await enqueue_embedding_task(message)
+    
+    db.commit()
+    return {"status": "ok"}
+```
+
+### 14.7 Admin UI
+
+**Page:** "Huấn luyện" (Training)
+
+**Tabs:**
+1. **Scenarios**: List tất cả scenario (draft + published). Edit draft. Publish (config check + acknowledge). Delete.
+2. **Runs**: History của scenario runs. Filter by status/scenario. See tokens + cost + failed assertions.
+3. **Few-shot examples**: Danh sách corrected replies đã embed. Delete để unuse.
+
+**Config check before publish:**
+```python
+def check_scenario_vs_config(scenario, config):
+    """
+    Đảm bảo scenario test đúng config hiện tại
+    (không test cái config cũ mà đã quên update)
+    """
+    if scenario.config_version_snapshot.llm.model != config.llm.model:
+        raise ConfigMismatchError("LLM model đã thay đổi")
+    
+    if scenario.config_version_snapshot.budget != config.budget:
+        raise ConfigMismatchError("Budget thay đổi")
+    
+    # Require admin tick "acknowledge these differences"
+```
+
+---
+
 ## 13. Known Limitations
 
 1. **E2E dev mode (Bước 18)** chưa chạy — cần Meta app thật + HTTPS công khai.
 2. **Instagram Conversation Routing scope** chưa xác nhận từ tài liệu chính chủ.
 3. **Nhắc đơn ngoài cửa sổ 24h** ghi nợ — cần Utility Template / Marketing Messages API (chi phí riêng).
 4. **Zalo OA / TikTok** có chỗ cắm adapter, chưa triển khai.
+5. **Webhook Haravan push sản phẩm** — cơ sở hạ tầng sẵn, chưa implement logic.
+6. **Few-shot embeddings performance** — chưa đo ở quy mô 1000+ examples.

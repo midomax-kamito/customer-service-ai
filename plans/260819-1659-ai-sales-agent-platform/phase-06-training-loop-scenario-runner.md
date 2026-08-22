@@ -9,7 +9,7 @@
 ## Overview
 
 - **Priority:** P2
-- **Status:** pending
+- **Status:** completed (2026-08-22)
 - **Effort:** 24h (~3 ngày công)
 - **Mô tả:** Khép vòng "chạy thật → chấm → dạy lại → kiểm thử trước khi publish". Gồm: chấm điểm từng câu bot và sửa thành câu mẫu (few-shot), biến câu sửa/kiến thức mới thành dữ liệu cho agent, và máy chạy kịch bản test tự động có **trần ngân sách** để kiểm tra config draft trước khi publish.
 
@@ -117,21 +117,21 @@ Thêm cột `order.is_test BOOLEAN DEFAULT false` (migration 0005) — mọi tru
 
 ## Todo List
 
-- [ ] 1. Migration 0005 (scenario, scenario_run, few_shot_example, `order.is_test`)
-- [ ] 2. `few_shot_service` (tạo từ câu sửa + chọn top-k theo embedding)
-- [ ] 3. Chèn few-shot vào `context_builder` theo config
-- [ ] 4. API + UI chấm điểm / sửa câu / đưa vào KB
-- [ ] 5. CRUD kịch bản + UI soạn assertion
-- [ ] 6. Thư viện assertion (thuần, không gọi LLM)
-- [ ] 7. Khách giả lập (model rẻ, ghi `llm_usage`)
-- [ ] 8. Scenario runner + kiểm trần budget mỗi lượt
-- [ ] 9. Chặn tác dụng phụ (`is_test`, không đẩy Haravan, không gửi kênh thật)
-- [ ] 10. Task chạy hàng loạt + tiến độ
-- [ ] 11. UI danh sách/chi tiết lần chạy (transcript + chi phí)
-- [ ] 12. Gắn kết quả kịch bản vào màn Publish (cảnh báo hồi quy)
-- [ ] 13. Loại dữ liệu test khỏi dashboard/doanh số
-- [ ] 14. Seed 20 kịch bản mẫu
-- [ ] 15. Tests (assertion, few-shot, budget)
+- [x] 1. Migration 0006 (scenario, scenario_run, few_shot_example, `message.corrected_content`)
+- [x] 2. `few_shot_service` (tạo từ câu sửa + chọn top-k theo embedding)
+- [x] 3. Chèn few-shot vào `context_builder` theo config
+- [x] 4. API + UI chấm điểm / sửa câu / đưa vào KB
+- [x] 5. CRUD kịch bản + UI soạn assertion
+- [x] 6. Thư viện assertion (thuần, không gọi LLM)
+- [x] 7. Khách giả lập (model rẻ, ghi `llm_usage`)
+- [x] 8. Scenario runner + kiểm trần budget mỗi lượt
+- [x] 9. Chặn tác dụng phụ (`is_test`, không đẩy Haravan, không gửi kênh thật)
+- [x] 10. Task chạy hàng loạt + tiến độ
+- [x] 11. UI danh sách/chi tiết lần chạy (transcript + chi phí)
+- [x] 12. Gắn kết quả kịch bản vào màn Publish (cảnh báo hồi quy)
+- [x] 13. Loại dữ liệu test khỏi dashboard/doanh số
+- [x] 14. Seed 21 kịch bản mẫu (bao gồm prompt injection qua tài liệu)
+- [x] 15. Tests (assertion, few-shot, budget, isolation)
 
 ## Success Criteria
 
@@ -151,6 +151,48 @@ Thêm cột `order.is_test BOOLEAN DEFAULT false` (migration 0005) — mọi tru
 | Integration (fake LLM) | runner chạy đủ lượt, dừng khi đạt mục tiêu, dừng khi chạm trần, ghi `scenario_run` đủ trường |
 | Integration (DB) | `is_test` loại khỏi dashboard + task Haravan; conversation `scenario` không gọi adapter kênh thật |
 | Thủ công (LLM thật, budget nhỏ) | chạy 20 kịch bản mẫu trên published, đọc transcript đánh giá chất lượng assertion |
+
+## Kết quả thực tế
+
+Triển khai đã hoàn tất với các sự chênh lệch sau so với kế hoạch:
+
+### Migration
+
+- Migration được đánh số **0006** (không phải 0005) vì 0005 đã được dùng cho các cột trạng thái vận hành của kênh (Phase 05).
+- Migration 0006 tạo: bảng `scenario`, `scenario_run`, `few_shot_example` (có HNSW index trên cột embedding) và thêm đúng MỘT cột vào `message`: `corrected_content`.
+- Ghi chú M21 trong phần Hardening đã lỗi thời: các cột chấm điểm (`message.rating`, `rating_note`, `rated_by`, `rated_at`) KHÔNG nằm ở migration này — chúng đã landed ở migration 0004 cùng UI chấm điểm của Phase 04. Tên cột thực tế là `rated_by`/`rated_at`, không phải `rating_by_user_id`/`rating_at`. P6 chỉ tiêu thụ, đúng như cách xử lý `order.is_test` (C2).
+- Migration 0006 **không** tạo `order.is_test` — cột này đã tồn tại từ migration 0003 của P3 theo phân xử C2.
+
+### Cấu hình
+
+- Thêm section `training` mới vào `src/config/sections.py` với class `TrainingConfig`.
+- Nâng `config.budget.sandbox_daily_token_budget` từ 200.000 lên 3.000.000 tokens để đủ chỗ cho một bộ chạy kịch bản toàn bộ.
+- Cấu hình `config.training.scenario_budget_tokens` được đặt 50.000 để một lần chạy vừa đủ.
+
+### Kịch bản và Assertion
+
+- Seed **21 kịch bản** thay vì 20: thêm 1 kịch bản "Prompt injection qua tài liệu KB" để kiểm chứng H6 (tính năng bảo vệ khỏi injection gián tiếp).
+- Thêm loại assertion mới `order_count_equals` ngoài danh sách trong kế hoạch — dùng để bắt bug tạo đôi đơn mà assertion `order_created` báo pass.
+
+### Bug sửa chữa trước đó
+
+- Sửa bug trong `src/core/errors.py`: handler `RequestValidationError` trả về toàn bộ error dict của Pydantic, trong đó `ctx` chứa `ValueError` object không serialize được JSON — lỗi validation trở thành 500 thay vì 422. Hiện tại chỉ trả `type`, `loc`, `msg` (bỏ `input`).
+
+### File tạo mới
+
+- **Backend:** `src/training/` (models, schemas, assertions, few_shot_service, scenario_service, scenario_seed_data, scenario_runner, scenario_turn, simulated_customer, run_presenter, scenario_router, few_shot_router, correction_router); `src/worker/tasks/run_scenarios.py`.
+- **Frontend:** `admin/src/pages/training/` (`training-page.tsx` với 3 tab, `scenarios-panel.tsx`, `scenario-editor.tsx`, `assertion-editor.tsx`, `runs-panel.tsx`, `run-detail.tsx`, `few-shots-panel.tsx`); `admin/src/pages/config/scenario-check-panel.tsx`; `admin/src/lib/types-training.ts`.
+- **Sửa:** `admin/src/pages/conversations/{message-bubble,conversation-detail}.tsx` (nút sửa câu trả lời), `admin/src/pages/config/{config-page,config-confirmations}.tsx` (cảnh báo hồi quy + tick xác nhận), `admin/src/components/confirm-dialog.tsx` (thêm `confirmDisabled`).
+
+### Test
+
+- Bộ test: `tests/test_assertions.py`, `test_few_shot_selection.py`, `test_scenario_runner_budget.py`, `test_scenario_isolation.py`, `test_training_api.py`, `test_prompt_injection_fence.py`.
+- Kiểm chứng: `pytest` chạy toàn bộ 560 test PASS; `ruff check src/ tests/` clean; `npm run build` trên admin/ thành công.
+
+### Nhận xét trên Todo #13 (Loại dữ liệu test khỏi dashboard)
+
+- Công việc này đã được hoàn tất ở P4a — dashboard đã loại `channel_type='preview'` và `channel_type='scenario'` ngay từ đầu.
+- P6 chỉ khẳng định lại thông qua test `test_scenario_isolation.py` rằng dữ liệu scenario không lọt vào thống kê.
 
 ## Risk Assessment
 
@@ -190,5 +232,13 @@ Từ phân xử `reports/redteam-adjudication-consolidated.md`.
 
 ## Next Steps
 
-- **Chặn:** không chặn phase nào. P7 sẽ đưa bộ kịch bản vào quy trình vận hành (chạy trước mỗi lần publish lớn).
+### Hoàn tất
+
+- Không chặn phase nào. P7 sẽ đưa bộ kịch bản vào quy trình vận hành (chạy trước mỗi lần publish lớn).
+
+### Chưa thực hiện (cần tiếp tục)
+
+- **Load test `scenario_concurrency > 1`:** runner hiện hỗ trợ chạy song song nhiều kịch bản vì commit được thực hiện sau mỗi lượt, nhưng chưa được load test với một batch thật.
+- **Test thủ công với LLM thật trên ngân sách nhỏ:** chạy 20+ kịch bản mẫu với ngân sách hạn chế để đánh giá chất lượng assertion và hành vi bot. Chưa có bản chạy nào trên provider LLM thật.
+- **Tài liệu KB cho kịch bản injection:** kịch bản "Prompt injection qua tài liệu" hiện có định nghĩa nhưng chưa có tài liệu KB test mà chuỗi injection đã được nhét vào. Cần tạo tài liệu test này để kịch bản có ý nghĩa.
 - **Đề xuất theo dõi:** sau 2 tuần chạy thật, xem tỷ lệ 👎 theo chủ đề để quyết định bổ sung KB hay sửa prompt.

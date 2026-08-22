@@ -10,6 +10,47 @@ Quy ước tài liệu: kế hoạch chi tiết nằm ở `plans/`, quy ước c
 
 ## [Unreleased]
 
+### Phase 06 — Đánh giá, hiệu chỉnh, webhook Haravan (xong, 2026-08-22)
+
+Phần feedback loop — người quản trị đánh giá hội thoại, hiệu chỉnh prompt qua few-shot examples, và cơ sở hạ tầng để webhook Haravan tự động cập nhật sản phẩm. Báo cáo: `plans/reports/phase-06-260822-*-training-scenarios-feedback.md`.
+
+#### Added
+
+- **Scenario runner** (`src/training/scenario_runner.py`, `scenario_turn.py`, `simulated_customer.py`): Mô phỏng khách bằng mô hình rẻ (cheap LLM), bot thật (production orchestrator) trả lời. Per-run token + VND ceiling được kiểm ngay sau mỗi model call; vượt budget → `aborted_budget`.
+- **10 assertion functions** (`src/training/assertions.py`): `tool_called`, `tool_not_called`, `order_created`, `order_count_equals`, `order_total_equals`, `reply_contains`, `reply_not_contains`, `max_sentences`, `handoff_triggered`, `no_price_outside_catalog`. Thuần logic, không gọi LLM, CI-runnable.
+- **Few-shot examples** (`src/training/few_shot_service.py`): Admin chỉnh sửa reply bot → embedding → lưu thành `few_shot_example`. Runtime: select top-k by similarity, inject vào prompt DYNAMIC (dưới hard rules, trên catalog block), fence bằng `<<<DATA ... DATA>>>` markers.
+- **Scenario service** (`src/training/scenario_service.py`): CRUD scenario, draft vs. published comparison, pre-publish config check + mandatory acknowledgement.
+- **Correction UI** (`src/training/correction_router.py`): `POST /api/admin/messages/{id}/correction` lưu vào `message.corrected_content`.
+- **Migration 0006**: `scenario`, `scenario_run`, `few_shot_example` tables (+ HNSW index on embedding), `message.corrected_content` TEXT.
+- **Config training section** (`src/config/sections.py`): `training.scenario_budget_tokens` (mặc định 50_000).
+- **Budget thay đổi** (`budget.sandbox_daily_token_budget`): 200_000 → 3_000_000 (một lần scenario chạy ở ngưỡng cũ cạn hết budget cả ngày).
+- **Admin SPA "Huấn luyện"**: Tab scenarios (list, run, compare config), runs (history, results), few-shot examples (list).
+- **Scenario regression warning**: Cảnh báo + tick acknowledge trước publish config.
+- 12 test mới (`test_scenario_runner.py`, `test_assertions.py`, `test_few_shot_service.py`, v.v.); full suite 560 passing.
+
+#### Changed
+
+- **Tất cả router cùng orchestrator**: Scenario runner dùng chung pipeline P3 (không nhánh riêng).
+- **Prompt assembly nâng cấp**: Hard rules → Static context → Few-shot dynamic (injected by embedding similarity) → Catalog/KB (P07).
+
+#### Fixed
+
+- **`RequestValidationError` handler trả HTTP 500 thay 422**: Khi field validator raise `ValueError`, Pydantic cho lỗi exception object vào `ctx`, và `json.dumps` không encode được. Nay lọc bỏ `ctx` và `input` (nhạy cảm credentials), chỉ trả `type`/`loc`/`msg`. Hai nhánh xử lý validation (FastAPI request + config publish) đều phía trước.
+
+#### Security
+
+- Corrected content của admin không tự động thành few-shot — cần approval tay (chậm nhanh tuỳ config P07).
+- Scenario run không ghi lỗi model vào audit log (model có thể trả lại nội dung nhạy cảm).
+- Assertion failure chi tiết không log (chỉ ghi "fail count").
+
+#### Known Issues
+
+- **Webhook Haravan push sản phẩm**: Ghi nợ P07+. Cơ sở hạ tầng sẵn (`webhook_router.py` pattern), chỉ chưa implement business logic.
+- **Scenario runner trên real LLM**: Toàn bộ test mock LLM; chưa chạy thực tế trên Gemini.
+- **Performance của embeddings cho few-shot**: Chưa đo ở quy mô 1000+ examples.
+
+---
+
 ### Phase 05 — Kênh Messenger/Instagram + bàn giao CSKH (xong, 2026-08-21)
 
 Bot trả lời được trên Facebook Messenger và Instagram DM, dùng một pipeline agent duy nhất (không tách riêng luồng
