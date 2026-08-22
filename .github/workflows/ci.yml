@@ -1,0 +1,112 @@
+name: CI
+
+# Runs on push to the default branch and on every PR. Any failing step fails
+# the whole job, which is what makes this a merge gate — set branch
+# protection on `main` to require this check (a workflow file alone cannot
+# enforce that from inside GitHub).
+#
+# push is restricted to `main`: a PR branch's push event AND its pull_request
+# event both matched `push: branches: ["**"]` before, so every commit on an
+# open PR ran this job twice for no benefit (the PR's pull_request run already
+# covers that commit).
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+# A second push to the same branch/PR cancels the still-running check for the
+# previous one — there is no reason to finish testing a commit nobody will
+# merge.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        # Same image as docker-compose.yml: pgvector must be present for the
+        # embedding column migrations to apply at all.
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: csai
+          POSTGRES_PASSWORD: csai
+          POSTGRES_DB: csai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U csai -d csai"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      # tests/conftest.py rewrites this to "<db>_test" and creates that
+      # database itself before running `alembic upgrade head` against it — see
+      # that file's `_ensure_test_database` / `migrated_database` fixtures.
+      DATABASE_URL: postgresql+asyncpg://csai:csai@localhost:5432/csai
+      REDIS_URL: redis://localhost:6379/0
+      ENVIRONMENT: test
+      # Deliberately NOT set: LLM_API_KEY, EMBEDDING_API_KEY, META_APP_SECRET,
+      # META_VERIFY_TOKEN, HARAVAN_ACCESS_TOKEN, HARAVAN_WEBHOOK_SECRET,
+      # TELEGRAM_BOT_TOKEN, SEPAY_WEBHOOK_SECRET.
+      #
+      # No network block. The suite was checked directly (`grep -rn
+      # "pytest-socket\|disable_socket\|socket_enabled" pyproject.toml
+      # tests/conftest.py` — nothing found) and there is no env-var flag
+      # anything in tests/ reads to hard-block outbound sockets. What DOES
+      # keep the suite off the network, verified by reading the actual test
+      # files rather than assumed:
+      #   * Redis is faked in-process (tests/conftest.py:fake_redis, via
+      #     fakeredis — see that file's own docstring).
+      #   * Every httpx call the tests make to a third party (Haravan, Meta
+      #     Graph, Telegram) goes through `respx`, which intercepts httpx at
+      #     the transport layer (tests/test_catalog_infrastructure.py,
+      #     tests/test_handoff_flow.py, tests/test_haravan_push.py, ...).
+      #   * The chat LLM is swapped for `src.agent.llm.gateway.set_model_override`
+      #     (a scripted `FunctionModel`) wherever a test exercises the
+      #     orchestrator — see tests/test_orchestrator_flow.py and
+      #     src/agent/llm/fake_provider.py.
+      # Leaving the real provider secrets UNSET is this job's actual backstop:
+      # any code path that was NOT rerouted through one of the above and tried
+      # a real call would fail on missing credentials (e.g.
+      # `LlmNotConfiguredError`) rather than silently reaching the network.
+      # A hard socket-level block (pytest-socket) would be a stronger
+      # guarantee and is a reasonable follow-up, but adding a flag that
+      # nothing in the test suite reads would just be dead configuration.
+      APP_SECRET_KEY: ci-only-secret-not-used-in-production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Test (pytest)
+        run: pytest
+
+      - name: Build API image
+        run: docker build -f docker/Dockerfile.api -t customer-service-ai-api:ci .
+
+      - name: Build worker image
+        run: docker build -f docker/Dockerfile.worker -t customer-service-ai-worker:ci .
