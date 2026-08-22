@@ -18,5 +18,6 @@ from src.worker.tasks import (
     reindex_kb,  # noqa: F401
     retry_handoff_notify,  # noqa: F401
     retry_unanswered,  # noqa: F401
+    run_scenarios,  # noqa: F401
     sync_catalog,  # noqa: F401
 )
